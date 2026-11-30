@@ -157,7 +157,7 @@ export function leaveHours(a: string, b: string, roster: Roster, hm: HolMap) {
 export const ATT: Record<string, [string, number, string]> = {
   P: ['Present', 1, ''],
   L: ['Late', 1, ''],
-  HD: ['Half day', 1, 'amber'],
+  HD: ['Half day', 0.5, 'amber'],
   SL: ['Sick leave', 1, 'amber'],
   PL: ['Planned leave', 1, 'amber'],
   CO: ['Comp off', 1, 'amber'],
@@ -650,7 +650,7 @@ export function perfMetrics(o: {
   const days = monthDays(o.ym).filter((d) => d <= t && (!o.join || d >= o.join));
   const work = days.filter((d) => isWorkDay(d, o.roster, o.hm));
   const cnt = attTotals(Object.fromEntries(Object.entries(o.codes).filter(([d]) => days.includes(d)))).counts;
-  const absent = (cnt.LWP || 0) + (cnt.NCNS || 0) + 0.5 * (cnt.UPL || 0);
+  const absent = (cnt.LWP || 0) + (cnt.NCNS || 0) + 0.5 * ((cnt.UPL || 0) + (cnt.HD || 0));
   const attRate = work.length ? Math.max(0, Math.round(((work.length - absent) / work.length) * 100)) : null;
   const logs = o.logs.filter((l) => l.date.startsWith(o.ym));
   const startMin = (d: string) => {
@@ -666,7 +666,7 @@ export function perfMetrics(o: {
   const due = o.tasks.filter((x) => x.due && x.due.startsWith(o.ym) && (x.due <= t || x.doneAt));
   const dueOnTime = due.filter((x) => x.doneAt && localDate(TZ, x.doneAt) <= (x.due as string)).length;
   return {
-    attendance: { rate: attRate, workDays: work.length, lop: (cnt.LWP || 0) + (cnt.NCNS || 0) + 0.5 * (cnt.UPL || 0), ncns: cnt.NCNS || 0 },
+    attendance: { rate: attRate, workDays: work.length, lop: absent, ncns: cnt.NCNS || 0 },
     fullDays: { rate: logs.length ? Math.round((full / logs.length) * 100) : null, full, logs: logs.length, halfDays: cnt.HD || 0 },
     punctuality: { rate: logs.length ? Math.round((onTime / logs.length) * 100) : null, onTime, logs: logs.length },
     tasks: { rate: due.length ? Math.round((dueOnTime / due.length) * 100) : null, onTime: dueOnTime, due: due.length },

@@ -126,7 +126,7 @@ function Detail({ s, p }: { s: Payslip; p: HrPayslips }) {
       {d.kind === 'month' && (
         <p className="muted" style={{ fontSize: 12.5, margin: '10px 0 0' }}>
           Paid days = days in month{Number(d.preJoin) ? ' − days before joining' : ''} − LOP days{Number(d.dpDays) ? ' + double-pay days' : ''}. Gross = {m(Number(d.monthly))} ÷ {String(d.dim)} × {String(d.paidDays)}.{' '}
-          {d.marked ? 'Based on attendance marked by HR.' : 'Based on your roster and approved leave until HR marks attendance.'} LOP comes from LWP and NCNS (1 day each) and UPL (half a day).
+          {d.marked ? 'Based on attendance marked by HR.' : 'Based on your roster and approved leave until HR marks attendance.'} LOP comes from LWP and NCNS (1 day each), and HD and UPL (half a day each).
           {s.status === 'ESTIMATE' && ' This month isn’t finished, so the figures may change.'}
         </p>
       )}
