@@ -40,8 +40,8 @@ export default function AdminMenu({ go, onClose }: { go: (name: string, params?:
       title: 'You',
       rows: [
         { icon: 'notifications-outline', title: 'Notifications', sub: 'Everything that needs your attention', go: () => nav.navigate('Notifications') },
-        { icon: 'person-circle-outline', title: 'My Account', sub: 'Profile, password and access PIN', go: () => nav.navigate('AccountSettings') },
-        { icon: 'settings-outline', title: 'Settings', sub: 'Organisation details and access PINs', go: () => nav.navigate('Settings') },
+        { icon: 'person-circle-outline', title: 'My Account', sub: 'Profile and password', go: () => nav.navigate('AccountSettings') },
+        { icon: 'settings-outline', title: 'Settings', sub: 'Organisation details and team/customer PINs', go: () => nav.navigate('Settings') },
         { icon: 'phone-portrait-outline', title: 'This phone', sub: `Notifications, ${bio.label} sign-in and app lock`, go: () => nav.navigate('Profile') },
       ],
     },

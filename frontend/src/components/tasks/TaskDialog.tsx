@@ -1417,6 +1417,7 @@ export function TaskDialog({
                 taskId={task?.id}
                 meId={meId}
                 isAdmin={isAdmin}
+                noPin={me?.role === 'SUPER_ADMIN'}
                 accountLink={accountLink}
                 onChanged={() => { invalidateTask(); invalidate(); }}
               />
@@ -2053,6 +2054,7 @@ function AccessPointPanel({
   taskId,
   meId,
   isAdmin,
+  noPin,
   accountLink,
   onChanged,
 }: {
@@ -2060,6 +2062,8 @@ function AccessPointPanel({
   taskId?: string;
   meId?: string;
   isAdmin: boolean;
+  /** Admins open the tab straight away, without a PIN. */
+  noPin: boolean;
   accountLink: string;
   onChanged: () => void;
 }) {
@@ -2070,14 +2074,15 @@ function AccessPointPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState('');
 
-  // Leaving the browser tab locks it too.
+  // Leaving the browser tab locks it too (not for admins, who need no PIN).
   useEffect(() => {
+    if (noPin) return;
     const onHide = () => {
       if (document.visibilityState === 'hidden') setOpen(null);
     };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
-  }, []);
+  }, [noPin]);
 
   const unlock = useMutation({
     mutationFn: (p: string) => api.unlockAccessPoint(taskId!, p),
@@ -2091,6 +2096,12 @@ function AccessPointPanel({
       setPinError(apiErrorMessage(e));
     },
   });
+
+  // Admins: open the tab without a PIN, and again whenever its key lapses.
+  const { mutate: unlockNow, isPending: unlocking, isError: unlockFailed } = unlock;
+  useEffect(() => {
+    if (noPin && taskId && !open && !unlocking && !unlockFailed) unlockNow('');
+  }, [noPin, taskId, open, unlocking, unlockFailed, unlockNow]);
 
   /** Run a change with the unlock key, then reload the register and record. */
   const change = useMutation({
@@ -2106,7 +2117,7 @@ function AccessPointPanel({
     onError: (e) => {
       if (isLockedError(e)) {
         setOpen(null);
-        toast.error('Access Point locked again — enter your PIN to continue');
+        toast.error(noPin ? 'Access Point session expired — reopened, please try again' : 'Access Point locked again — enter your PIN to continue');
       } else {
         toast.error(apiErrorMessage(e));
       }
@@ -2115,6 +2126,23 @@ function AccessPointPanel({
 
   if (!taskId) {
     return <p className="mt-5 py-6 text-center text-sm text-muted-foreground">Save the task first to add access points.</p>;
+  }
+
+  if (!open && noPin) {
+    return (
+      <div className="mt-8 flex flex-col items-center gap-3 py-6 text-center text-sm text-muted-foreground">
+        {pinError ? (
+          <>
+            <p className="text-destructive">{pinError}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => unlock.mutate('')}>
+              Try again
+            </Button>
+          </>
+        ) : (
+          'Opening Access Point…'
+        )}
+      </div>
+    );
   }
 
   if (!open) {
@@ -2177,11 +2205,14 @@ function AccessPointPanel({
     <div className="mt-5 space-y-5">
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <KeyRound className="h-3.5 w-3.5" /> Unlocked — locks again when you leave this tab.
+          <KeyRound className="h-3.5 w-3.5" />{' '}
+          {noPin ? 'Everything you do here is recorded.' : 'Unlocked — locks again when you leave this tab.'}
         </p>
-        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(null)}>
-          <Lock className="mr-1.5 h-3.5 w-3.5" /> Lock now
-        </Button>
+        {!noPin && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(null)}>
+            <Lock className="mr-1.5 h-3.5 w-3.5" /> Lock now
+          </Button>
+        )}
       </div>
 
       {/* Composer — the author is filled in automatically. */}

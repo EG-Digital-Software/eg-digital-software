@@ -107,6 +107,8 @@ export function VaultPage({ portal }: { portal: VaultPortal }) {
   const user = useAuth((s) => s.user);
   const myName = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email : '';
   const impersonating = useAuth((s) => !!s.adminBackup);
+  // Admins open the vault without a PIN; team members and clients still enter theirs.
+  const noPin = portal === 'admin' && user?.role === 'SUPER_ADMIN';
   const qc = useQueryClient();
 
   const [unlocked, setUnlocked] = useState(false);
@@ -119,21 +121,29 @@ export function VaultPage({ portal }: { portal: VaultPortal }) {
       setUnlocked(false);
       setRevealed({});
       qc.removeQueries({ queryKey: ['vault'] });
-      if (msg) toast.message(msg);
+      if (msg && !noPin) toast.message(msg);
     },
-    [qc]
+    [qc, noPin]
   );
+
+  const onUnlocked = useCallback((key: string) => {
+    setVaultKey(key);
+    lastTouch.current = Date.now();
+    setUnlocked(true);
+  }, []);
 
   // Re-lock when leaving the page.
   useEffect(() => () => setVaultKey(null), []);
 
   // Auto-lock after 10 minutes idle; keep the server key fresh while active.
+  // Admins get no idle lock: if their key lapses the vault simply reopens.
   useEffect(() => {
     if (!unlocked) return;
-    let timer = window.setTimeout(() => lock('Vault locked after 10 minutes idle'), IDLE_MS);
+    const idleLock = () => (noPin ? 0 : window.setTimeout(() => lock('Vault locked after 10 minutes idle'), IDLE_MS));
+    let timer = idleLock();
     const onActivity = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => lock('Vault locked after 10 minutes idle'), IDLE_MS);
+      timer = idleLock();
       if (Date.now() - lastTouch.current > TOUCH_EVERY_MS) {
         lastTouch.current = Date.now();
         vaultApi
@@ -148,7 +158,7 @@ export function VaultPage({ portal }: { portal: VaultPortal }) {
       window.clearTimeout(timer);
       evs.forEach((ev) => window.removeEventListener(ev, onActivity));
     };
-  }, [unlocked, lock]);
+  }, [unlocked, lock, noPin]);
 
   const eyebrow =
     portal === 'admin' ? 'EG ELOMA · ADMIN' : portal === 'team' ? 'EG ELOMA · TEAM' : 'YOUR COMPANY';
@@ -177,14 +187,11 @@ export function VaultPage({ portal }: { portal: VaultPortal }) {
     return (
       <div className="ec-page">
         <PageHeader eyebrow={eyebrow} title="Password vault" description={description} />
-        <UnlockCard
-          accountPath={ACCOUNT_PATH[portal]}
-          onUnlocked={(key) => {
-            setVaultKey(key);
-            lastTouch.current = Date.now();
-            setUnlocked(true);
-          }}
-        />
+        {noPin ? (
+          <AutoUnlock onUnlocked={onUnlocked} />
+        ) : (
+          <UnlockCard accountPath={ACCOUNT_PATH[portal]} onUnlocked={onUnlocked} />
+        )}
       </div>
     );
   }
@@ -197,6 +204,7 @@ export function VaultPage({ portal }: { portal: VaultPortal }) {
       myName={myName}
       revealed={revealed}
       setRevealed={setRevealed}
+      noPin={noPin}
       onLock={() => lock()}
       onLocked={() => lock('Vault locked — enter your PIN again')}
     />
@@ -204,6 +212,46 @@ export function VaultPage({ portal }: { portal: VaultPortal }) {
 }
 
 /* ─── locked ─────────────────────────────────────────────── */
+
+/** Admins: open the vault straight away, no PIN. */
+function AutoUnlock({ onUnlocked }: { onUnlocked: (key: string) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    vaultApi
+      .unlock('')
+      .then((r) => live && onUnlocked(r.key))
+      .catch((err) => live && setError(errMsg(err, 'Could not open the vault')));
+    return () => {
+      live = false;
+    };
+  }, [attempt, onUnlocked]);
+
+  return (
+    <section className="glass up" style={{ padding: 28, maxWidth: 520, width: '100%', alignSelf: 'center' }}>
+      {error ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p style={{ margin: 0, color: 'var(--rT)', fontSize: 13 }} role="alert">
+            {error}
+          </p>
+          <button className="btn bp" type="button" onClick={() => {
+              setError(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      ) : (
+        <p className="muted" style={{ margin: 0 }}>
+          Opening the vault…
+        </p>
+      )}
+    </section>
+  );
+}
 
 function UnlockCard({ accountPath, onUnlocked }: { accountPath: string; onUnlocked: (key: string) => void }) {
   const [pin, setPin] = useState('');
@@ -297,11 +345,13 @@ interface UnlockedProps {
   myName: string;
   revealed: Record<string, string>;
   setRevealed: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  /** Admin: no PIN, so no Lock button or idle-lock notice. */
+  noPin: boolean;
   onLock: () => void;
   onLocked: () => void;
 }
 
-function UnlockedVault({ portal, eyebrow, description, myName, revealed, setRevealed, onLock, onLocked }: UnlockedProps) {
+function UnlockedVault({ portal, eyebrow, description, myName, revealed, setRevealed, noPin, onLock, onLocked }: UnlockedProps) {
   const qc = useQueryClient();
   const listQ = useQuery({ queryKey: ['vault', 'entries'], queryFn: vaultApi.list, retry: false });
   const metaQ = useQuery({ queryKey: ['vault', 'meta'], queryFn: vaultApi.meta, retry: false });
@@ -424,9 +474,11 @@ function UnlockedVault({ portal, eyebrow, description, myName, revealed, setReve
             <button className="btn bg" type="button" onClick={() => setShowLog(true)}>
               <History /> Access log
             </button>
-            <button className="btn bg" type="button" onClick={onLock}>
-              <Lock /> Lock
-            </button>
+            {!noPin && (
+              <button className="btn bg" type="button" onClick={onLock}>
+                <Lock /> Lock
+              </button>
+            )}
             {canAdd && (
               <button className="btn bp" type="button" onClick={() => setEditing('new')}>
                 <Plus /> Add login
@@ -438,7 +490,13 @@ function UnlockedVault({ portal, eyebrow, description, myName, revealed, setReve
 
       <div className="crumbs up" style={{ margin: 0 }}>
         <span>
-          Vault auto-locks after <b style={{ color: 'var(--fg)' }}>10 min</b> idle · Unlocked by{' '}
+          {noPin ? (
+            <>Opened by </>
+          ) : (
+            <>
+              Vault auto-locks after <b style={{ color: 'var(--fg)' }}>10 min</b> idle · Unlocked by{' '}
+            </>
+          )}
           <b style={{ color: 'var(--fg)' }}>{myName}</b>
         </span>
         <span>Encrypted at rest · every reveal and copy is logged</span>

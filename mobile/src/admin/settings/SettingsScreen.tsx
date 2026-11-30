@@ -329,7 +329,7 @@ export default function SettingsScreen() {
             Access PINs
           </T>
           <Muted size={12.5} style={{ marginTop: 2 }}>
-            Everyone's 6-digit PIN for opening a task's Access Point tab
+            Team and customer PINs for the Access Point tab and the vault
           </Muted>
         </View>
         <Pressable hitSlop={8} onPress={() => nav.navigate('SettingsAccessPins')}>

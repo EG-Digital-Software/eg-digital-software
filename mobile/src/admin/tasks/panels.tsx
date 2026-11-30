@@ -460,10 +460,31 @@ const ACCESS_ACTION: Record<string, string> = {
   PIN_FAILED: 'Wrong PIN',
 };
 
+/** Admins: opens the Access Point straight away (no PIN), and again if it re-locks. */
+function AdminAutoOpen({ unlock }: { unlock: { mutate: () => void; isPending: boolean; isError: boolean } }) {
+  const { mutate, isPending, isError } = unlock;
+  useEffect(() => {
+    if (!isPending && !isError) mutate();
+    // Only on mount: a failure waits for "Try again".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <Card style={{ padding: 16, marginTop: 16, alignItems: 'center' }}>
+      {isError ? (
+        <Btn title="Try again" icon="refresh" loading={isPending} onPress={() => mutate()} style={{ alignSelf: 'stretch' }} />
+      ) : (
+        <Muted size={13}>Opening Access Point…</Muted>
+      )}
+    </Card>
+  );
+}
+
 export function AccessPanel({ clientId, task }: { clientId: string; task: AdminTask }) {
   const api = useAdminApi(clientId);
   const refresh = useRefreshBoard();
   const { user } = useAuth();
+  // Admins open the Access Point without a PIN.
+  const noPin = user?.role === 'SUPER_ADMIN';
   const [pin, setPin] = useState('');
   const [key, setKey] = useState<string | null>(null);
   const [data, setData] = useState<AccessPointData | null>(null);
@@ -472,7 +493,7 @@ export function AccessPanel({ clientId, task }: { clientId: string; task: AdminT
   const [showLog, setShowLog] = useState(false);
 
   const unlock = useMutation({
-    mutationFn: () => api.unlockAccessPoint(task.id, pin.trim()),
+    mutationFn: () => api.unlockAccessPoint(task.id, noPin ? '' : pin.trim()),
     onSuccess: (r) => {
       setKey(r.key);
       setData({ entries: r.entries, log: r.log });
@@ -504,6 +525,7 @@ export function AccessPanel({ clientId, task }: { clientId: string; task: AdminT
   });
 
   if (!key || !data) {
+    if (noPin) return <AdminAutoOpen unlock={unlock} />;
     return (
       <Card style={{ padding: 16, marginTop: 16, alignItems: 'center' }}>
         <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
@@ -541,14 +563,16 @@ export function AccessPanel({ clientId, task }: { clientId: string; task: AdminT
         <T w="s" size={13} color={colors.okFg} style={{ flex: 1 }}>
           Unlocked
         </T>
-        <SmallBtn
-          title="Lock"
-          icon="lock-closed-outline"
-          onPress={() => {
-            setKey(null);
-            setData(null);
-          }}
-        />
+        {!noPin ? (
+          <SmallBtn
+            title="Lock"
+            icon="lock-closed-outline"
+            onPress={() => {
+              setKey(null);
+              setData(null);
+            }}
+          />
+        ) : null}
       </View>
       <Card style={{ padding: 14, marginTop: 10 }}>
         <Input value={draft} onChangeText={setDraft} placeholder="Add access details (URL, username, password…)" multiline />

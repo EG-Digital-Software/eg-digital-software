@@ -44,11 +44,14 @@ function adoptUser(user: AccountUser, tokens?: { accessToken: string; refreshTok
  */
 export default function AccountSettingsScreen() {
   const route = useRoute<any>();
+  const { user } = useAuth();
+  // Admins open Access Point and the vault without a PIN, so they have no PIN tab.
+  const tabs = user?.role === 'SUPER_ADMIN' ? TABS.filter((t) => t.value !== 'pin') : TABS;
   const initialTab = (route.params?.tab as AccountTab | undefined) ?? 'profile';
-  const [tab, setTab] = useState<AccountTab>(TABS.some((t) => t.value === initialTab) ? initialTab : 'profile');
+  const [tab, setTab] = useState<AccountTab>(tabs.some((t) => t.value === initialTab) ? initialTab : 'profile');
   return (
     <Screen title="My Account" back>
-      <Chips options={TABS} value={tab} onChange={setTab} />
+      <Chips options={tabs} value={tab} onChange={setTab} />
       {tab === 'profile' ? <ProfileTab /> : tab === 'password' ? <PasswordTab /> : <PinTab />}
     </Screen>
   );

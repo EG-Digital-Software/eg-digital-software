@@ -57,11 +57,14 @@ export default function VaultScreen() {
 function LockedVault() {
   const qc = useQueryClient();
   const { notice } = useVaultState();
+  const { user } = useAuth();
+  // Admins open the vault without a PIN.
+  const noPin = user?.role === 'SUPER_ADMIN';
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const unlock = useMutation({
-    mutationFn: () => vaultApi.unlock(pin.trim()),
+    mutationFn: () => vaultApi.unlock(noPin ? '' : pin.trim()),
     onSuccess: (r) => {
       setPin('');
       unlockVault(r.key, qc);
@@ -73,11 +76,37 @@ function LockedVault() {
   });
 
   const submit = () => {
-    if (!pin.trim() || unlock.isPending) return;
+    if ((!noPin && !pin.trim()) || unlock.isPending) return;
     setError(null);
     clearNotice();
     unlock.mutate();
   };
+
+  // Admins: open straight away (and again whenever the vault re-locks).
+  const { mutate: openNow } = unlock;
+  useEffect(() => {
+    if (!noPin) return;
+    clearNotice();
+    openNow();
+  }, [noPin, openNow]);
+
+  if (noPin) {
+    return (
+      <Screen title="Password vault" back>
+        <Eyebrow>EG Eloma · Admin</Eyebrow>
+        {error ? (
+          <Card style={{ padding: 18, marginTop: 16 }}>
+            <T size={13} color={colors.redFg}>
+              {error}
+            </T>
+            <Btn title="Try again" icon="refresh" loading={unlock.isPending} onPress={submit} style={{ marginTop: 14 }} />
+          </Card>
+        ) : (
+          <Loading />
+        )}
+      </Screen>
+    );
+  }
 
   return (
     <Screen title="Password vault" back>
@@ -215,13 +244,14 @@ function UnlockedVault() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ionicons name="lock-open-outline" size={15} color={colors.okFg} />
         <Muted size={12.5} style={{ flex: 1 }}>
-          Auto-locks after 10 min idle · Unlocked by <T w="s" size={12.5}>{displayName(user)}</T>
+          {user?.role === 'SUPER_ADMIN' ? 'Opened by ' : 'Auto-locks after 10 min idle · Unlocked by '}
+          <T w="s" size={12.5}>{displayName(user)}</T>
         </Muted>
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
         <SmallBtn title="Access log" icon="time-outline" onPress={() => nav.navigate('VaultLog')} />
-        <SmallBtn title="Lock" icon="lock-closed-outline" onPress={() => lockVault()} />
+        {user?.role !== 'SUPER_ADMIN' ? <SmallBtn title="Lock" icon="lock-closed-outline" onPress={() => lockVault()} /> : null}
         {canAdd ? (
           <SmallBtn title="Add login" icon="add" tone="green" onPress={() => nav.navigate('VaultForm', defaultCustomer ? { customerId: defaultCustomer } : {})} />
         ) : null}

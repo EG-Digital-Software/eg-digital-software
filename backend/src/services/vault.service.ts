@@ -5,7 +5,7 @@ import { prisma } from '../config/prisma.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { decryptSecret, encryptSecret } from '../utils/secretBox.js';
-import { getPin } from './accessPoint.service.js';
+import { getPin, needsPin } from './accessPoint.service.js';
 
 /**
  * Password vault shared by the three portals.
@@ -17,7 +17,7 @@ import { getPin } from './accessPoint.service.js';
  *    their clients' logins; Eloma Group logins are view-only for them.
  *  - Client: only their own company's logins, which they manage.
  *
- * The vault opens with the user's Access Point PIN and hands back a key that
+ * The vault opens with the user's Access Point PIN (admins need none) and hands back a key that
  * lapses after 10 minutes without use. Every unlock, reveal, copy and change is
  * written to VaultLog (never the secret itself).
  */
@@ -63,6 +63,11 @@ function signKey(actor: Actor) {
 }
 
 export async function unlock(actor: Actor, pin: string) {
+  // Admins open the vault without a PIN (still logged); everyone else needs theirs.
+  if (!needsPin(actor.type)) {
+    await log(actor, 'UNLOCKED', null);
+    return { key: signKey(actor), ttlSeconds: UNLOCK_TTL_SEC };
+  }
   const fails = await prisma.vaultLog.count({
     where: { userId: actor.id, action: 'PIN_FAILED', createdAt: { gte: new Date(Date.now() - FAIL_WINDOW_MS) } },
   });

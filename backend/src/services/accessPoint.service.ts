@@ -77,8 +77,15 @@ export function record(taskId: string, actor: Actor, action: AccessPointAction, 
   });
 }
 
+/** Admins open the Access Point without a PIN; team members and clients need theirs. */
+export const needsPin = (type: Role) => type !== 'SUPER_ADMIN';
+
 /** Check the signed-in user's PIN; on success record the unlock and return a key. */
 export async function unlock(taskId: string, actor: Actor, pin: string): Promise<string> {
+  if (!needsPin(actor.type)) {
+    await record(taskId, actor, 'UNLOCKED');
+    return jwt.sign({ sub: actor.id, role: actor.type, tid: taskId }, keySecret, { expiresIn: UNLOCK_TTL });
+  }
   const fails = await prisma.accessPointLog.count({
     where: { userId: actor.id, action: 'PIN_FAILED', createdAt: { gte: new Date(Date.now() - FAIL_WINDOW_MS) } },
   });
@@ -147,13 +154,13 @@ export interface PinHolder {
 }
 
 /**
- * Every login's PIN for the admin — admins, team members and client logins —
+ * Every team member's and client login's PIN for the admin —
  * issuing one to anyone who hasn't been given theirs yet.
  */
 export async function listPins(): Promise<PinHolder[]> {
   const select = { id: true, firstName: true, lastName: true, email: true, isActive: true } as const;
-  const [admins, employees, clients, pins] = await Promise.all([
-    prisma.adminUser.findMany({ select }),
+  // Admins open everything without a PIN, so only team and client logins are listed.
+  const [employees, clients, pins] = await Promise.all([
     prisma.employeeUser.findMany({ select }),
     prisma.clientUser.findMany({
       select: { ...select, customer: { select: { companyName: true, contactPerson: true, clientId: true } } },
@@ -162,7 +169,6 @@ export async function listPins(): Promise<PinHolder[]> {
   ]);
   const byUser = new Map(pins.map((p) => [`${p.userType}:${p.userId}`, p.pin]));
   const people = [
-    ...admins.map((u) => ({ u, type: 'SUPER_ADMIN' as Role, company: null as string | null })),
     ...employees.map((u) => ({ u, type: 'EMPLOYEE' as Role, company: null as string | null })),
     ...clients.map((u) => ({
       u,

@@ -62,7 +62,8 @@ const entryBase = {
 };
 const createSchema = z.object({ ...entryBase, password: z.string().min(1, 'Password is required').max(500) });
 const updateSchema = z.object(entryBase).partial();
-const pinSchema = z.object({ pin: z.string().trim().min(1).max(12) });
+// Admins unlock without a PIN; for everyone else an empty PIN simply fails the check.
+const pinSchema = z.object({ pin: z.string().trim().max(12).optional().default('') });
 const checkSchema = z.object({ email: z.string().trim().toLowerCase().email('Enter a valid email address').max(254) });
 const revealSchema = z.object({ kind: z.enum(['REVEALED', 'COPIED']).default('REVEALED') });
 

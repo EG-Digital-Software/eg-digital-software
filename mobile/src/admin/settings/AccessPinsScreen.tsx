@@ -13,7 +13,8 @@ const TYPES: Record<PinUserType, { label: string; kind: PillKind }> = {
   EMPLOYEE: { label: 'Team', kind: 'ns' },
   CLIENT: { label: 'Customer', kind: 'ok' },
 };
-const FILTERS = ['all', 'SUPER_ADMIN', 'EMPLOYEE', 'CLIENT'] as const;
+// Admins need no PIN, so only team and customer logins are listed.
+const FILTERS = ['all', 'EMPLOYEE', 'CLIENT'] as const;
 type Filter = (typeof FILTERS)[number];
 const KEY = ['admin', 'access-pins'];
 const rowKey = (p: PinHolder) => `${p.userType}:${p.userId}`;
@@ -45,9 +46,9 @@ export default function AccessPinsScreen() {
   const rows = useMemo(() => {
     const t = query.trim().toLowerCase();
     return data
-      .filter((p) => type === 'all' || p.userType === type)
+      .filter((p) => p.userType !== 'SUPER_ADMIN' && (type === 'all' || p.userType === type))
       .filter((p) => !t || [p.name, p.email, p.company ?? ''].some((v) => v.toLowerCase().includes(t)))
-      .sort((a, b) => FILTERS.indexOf(a.userType) - FILTERS.indexOf(b.userType) || a.name.localeCompare(b.name));
+      .sort((a, b) => FILTERS.indexOf(a.userType as Filter) - FILTERS.indexOf(b.userType as Filter) || a.name.localeCompare(b.name));
   }, [data, query, type]);
 
   const toggle = (k: string) =>
@@ -75,7 +76,7 @@ export default function AccessPinsScreen() {
 
   const options = FILTERS.map((f) => ({
     value: f,
-    label: `${f === 'all' ? 'All' : TYPES[f].label} (${f === 'all' ? data.length : data.filter((p) => p.userType === f).length})`,
+    label: `${f === 'all' ? 'All' : TYPES[f].label} (${f === 'all' ? data.filter((p) => p.userType !== 'SUPER_ADMIN').length : data.filter((p) => p.userType === f).length})`,
   }));
 
   return (

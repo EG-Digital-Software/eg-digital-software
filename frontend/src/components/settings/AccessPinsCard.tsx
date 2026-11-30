@@ -14,11 +14,12 @@ const TYPES: Record<PinHolder['userType'], { label: string; variant: 'default' |
   EMPLOYEE: { label: 'Team', variant: 'secondary' },
   CLIENT: { label: 'Customer', variant: 'success' },
 };
-const FILTERS = ['all', 'SUPER_ADMIN', 'EMPLOYEE', 'CLIENT'] as const;
+// Admins need no PIN, so only team and customer logins are listed.
+const FILTERS = ['all', 'EMPLOYEE', 'CLIENT'] as const;
 const rowKey = (p: PinHolder) => `${p.userType}:${p.userId}`;
 
 /**
- * Every login's Access Point PIN — admins, team members and customer logins —
+ * Every team member's and customer login's Access Point PIN —
  * for the admin. PINs stay hidden until shown; a new PIN can be issued for
  * anyone (their old one stops working straight away).
  */
@@ -45,9 +46,9 @@ export function AccessPinsCard() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data ?? [])
-      .filter((p) => type === 'all' || p.userType === type)
+      .filter((p) => p.userType !== 'SUPER_ADMIN' && (type === 'all' || p.userType === type))
       .filter((p) => !q || [p.name, p.email, p.company ?? ''].some((v) => v.toLowerCase().includes(q)))
-      .sort((a, b) => FILTERS.indexOf(a.userType) - FILTERS.indexOf(b.userType) || a.name.localeCompare(b.name));
+      .sort((a, b) => FILTERS.indexOf(a.userType as (typeof FILTERS)[number]) - FILTERS.indexOf(b.userType as (typeof FILTERS)[number]) || a.name.localeCompare(b.name));
   }, [data, query, type]);
 
   const toggle = (k: string) =>
@@ -67,7 +68,7 @@ export function AccessPinsCard() {
         <div>
           <h2 className="disp" style={{ margin: 0, fontSize: 17 }}>Access PINs</h2>
           <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-            Everyone's 6-digit PIN for opening a task's Access Point tab
+            Team members' and clients' 6-digit PINs for the Access Point tab and the vault (admins need none)
           </div>
         </div>
       </div>
@@ -100,7 +101,7 @@ export function AccessPinsCard() {
                       : 'border-border bg-card text-muted-foreground hover:bg-secondary'
                   )}
                 >
-                  {f === 'all' ? 'All' : TYPES[f].label} ({f === 'all' ? data.length : data.filter((p) => p.userType === f).length})
+                  {f === 'all' ? 'All' : TYPES[f].label} ({f === 'all' ? data.filter((p) => p.userType !== 'SUPER_ADMIN').length : data.filter((p) => p.userType === f).length})
                 </button>
               ))}
               <button type="button" className="btn bg" onClick={() => setShowAll((v) => !v)}>

@@ -99,6 +99,8 @@ export const accountTabFrom = (v: string | null): AccountTab => (v === 'password
 
 export function AccountSettings({ defaultTab = 'profile' }: { defaultTab?: AccountTab }) {
   const user = useAuth((s) => s.user);
+  // Admins open Access Point and the vault without a PIN, so they have no PIN tab.
+  const hasPin = user?.role !== 'SUPER_ADMIN';
   const setUser = useAuth((s) => s.setUser);
   const setToken = useAuth((s) => s.setToken);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -183,11 +185,11 @@ export function AccountSettings({ defaultTab = 'profile' }: { defaultTab?: Accou
   };
 
   return (
-    <Tabs defaultValue={defaultTab}>
+    <Tabs defaultValue={!hasPin && defaultTab === 'pin' ? 'profile' : defaultTab}>
       <TabsList>
         <TabsTrigger value="profile">Profile</TabsTrigger>
         <TabsTrigger value="password">Change Password</TabsTrigger>
-        <TabsTrigger value="pin">Access PIN</TabsTrigger>
+        {hasPin && <TabsTrigger value="pin">Access PIN</TabsTrigger>}
       </TabsList>
 
       <TabsContent value="profile">
@@ -378,9 +380,11 @@ export function AccountSettings({ defaultTab = 'profile' }: { defaultTab?: Accou
         </Card>
       </TabsContent>
 
-      <TabsContent value="pin">
-        <AccessPinCard />
-      </TabsContent>
+      {hasPin && (
+        <TabsContent value="pin">
+          <AccessPinCard />
+        </TabsContent>
+      )}
     </Tabs>
   );
 }
