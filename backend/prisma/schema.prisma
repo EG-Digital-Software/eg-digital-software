@@ -1775,3 +1775,374 @@ model GroupSocialCampaignDaily {
   @@unique([company, platform, campaignId, date])
   @@index([company, date])
 }
+
+// ─── HR: employee portal (onboarding, attendance, leave, pay, letters) ──────
+// All HR tables are keyed on HrEmployee. HrEmployee.employeeId points at
+// EmployeeUser.id without a database foreign key, so nothing here can ever
+// cascade into (or block changes to) the existing team-member records.
+
+/// HR record for one team member: ID, status, employment terms and roster.
+model HrEmployee {
+  id             String    @id @default(uuid())
+  employeeId     String    @unique
+  empId          String?   @unique
+  /// Active | Nesting | Separation in progress | Terminated
+  status         String    @default("Nesting")
+  statusDate     String?
+  /// [{ status, date, at, by }]
+  statusHistory  Json      @default("[]")
+  /// Country of work (AU, IN, NZ, PH, UK, US, LK, NP, XX).
+  country        String    @default("AU")
+  position       String?
+  employmentType String    @default("Full-time, permanent")
+  startDate      String?
+  manager        String?
+  /// AUD per hour (fortnightly pay, every country except IN).
+  hourlyRate     Decimal?  @db.Decimal(10, 2)
+  /// INR per month (IN monthly pay).
+  monthlyGross   Decimal?  @db.Decimal(12, 2)
+  hoursPerWeek   Decimal   @default(38) @db.Decimal(5, 2)
+  probation      String    @default("6 months")
+  award          String?
+  location       String?
+  /// AUTO = payslips worked out from attendance; MANUAL = HR enters each one.
+  payMode        String    @default("AUTO")
+  /// Tax withheld as a % of gross on automatic payslips (AU). 0 = none.
+  taxRate        Decimal   @default(0) @db.Decimal(5, 2)
+  /// { "1": { start, end, location, breakMin }, ... } weekday 0-6; missing = day off. Null = country default.
+  roster         Json?
+  /// { stepKey: { at, by } } — steps HR has marked verified.
+  stepsVerified  Json      @default("{}")
+  /// Opening leave balances in hours (AU annual / personal).
+  openingAl      Decimal   @default(0) @db.Decimal(8, 2)
+  openingPl      Decimal   @default(0) @db.Decimal(8, 2)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  onboarding HrOnboarding?
+  documents  HrDocument[]
+  jobs       HrJob[]
+  clock      HrTimeClock?
+  timesheet  HrTimesheetDay[]
+  attendance HrAttendanceMark[]
+  compOffs   HrCompOff[]
+  leaves     HrLeaveRequest[]
+  payslips   HrPayslip[]
+  letters    HrLetter[]
+  policyAcks HrPolicyAck[]
+  interviews HrInterview[]
+  tasks      HrTask[]
+  goals      HrGoal[]
+  reviews    HrReview[]
+}
+
+/// Employee-entered onboarding answers. Bank and tax live encrypted in `secure`.
+model HrOnboarding {
+  id        String     @id @default(uuid())
+  hrId      String     @unique
+  hr        HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  /// { personal, emergency, super, experience: { fresher, consent, consentAt } }
+  data      Json       @default("{}")
+  /// Encrypted (or plain JSON when no key is configured) { bank, tax }.
+  secure    String?
+  /// { stepKey: { savedAt, draft } }
+  steps     Json       @default("{}")
+  startedAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+/// Identity / proof documents with HR verification.
+model HrDocument {
+  id             String     @id @default(uuid())
+  hrId           String
+  hr             HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  /// pan | aadhaar | police | passport | photo | bankproof
+  kind           String
+  fileUrl        String?
+  fileName       String?
+  contentType    String?
+  uploadedAt     DateTime?
+  /// { last4, consent, consentAt, issuer, issued, expiry }
+  meta           Json       @default("{}")
+  /// PENDING | VERIFIED | FAILED | OVERRIDE
+  status         String     @default("PENDING")
+  verifiedAt     DateTime?
+  failReason     String?
+  failedAt       DateTime?
+  overrideNote   String?
+  overrideAt     DateTime?
+  resubmittedAt  DateTime?
+  prevFailReason String?
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([hrId, kind])
+}
+
+/// Previous job with its reference check.
+model HrJob {
+  id             String     @id @default(uuid())
+  hrId           String
+  hr             HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  company        String
+  website        String?
+  title          String
+  fromYm         String
+  toYm           String?
+  current        Boolean    @default(false)
+  location       String
+  leaving        String
+  ctcCur         String
+  ctc            Decimal    @db.Decimal(14, 2)
+  gross          Decimal    @db.Decimal(14, 2)
+  refName        String
+  refRole        String
+  refPhone       String
+  refEmail       String
+  /// [{ url, fileName, uploadedAt }]
+  payslips       Json       @default("[]")
+  status         String     @default("PENDING")
+  verifiedAt     DateTime?
+  failReason     String?
+  failedAt       DateTime?
+  overrideNote   String?
+  overrideAt     DateTime?
+  resubmittedAt  DateTime?
+  prevFailReason String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([hrId])
+}
+
+/// The running time clock (one per employee while clocked in).
+model HrTimeClock {
+  id      String     @id @default(uuid())
+  hrId    String     @unique
+  hr      HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  inAt    DateTime
+  breakAt DateTime?
+  breakMs Int        @default(0)
+}
+
+/// One worked day from the time clock (local date of clock-in).
+model HrTimesheetDay {
+  id      String     @id @default(uuid())
+  hrId    String
+  hr      HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  date    String
+  inAt    DateTime
+  outAt   DateTime
+  breakMs Int        @default(0)
+
+  @@unique([hrId, date])
+}
+
+/// Attendance code HR marked for one day.
+model HrAttendanceMark {
+  id        String     @id @default(uuid())
+  hrId      String
+  hr        HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  date      String
+  code      String
+  /// manual | leave
+  source    String     @default("manual")
+  updatedAt DateTime   @updatedAt
+
+  @@unique([hrId, date])
+}
+
+/// Comp-off credit (India) for working a week off or holiday.
+model HrCompOff {
+  id        String     @id @default(uuid())
+  hrId      String
+  hr        HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  date      String
+  days      Decimal    @db.Decimal(3, 1)
+  reason    String?
+  createdAt DateTime   @default(now())
+
+  @@index([hrId])
+}
+
+/// Leave request and HR's decision.
+model HrLeaveRequest {
+  id           String     @id @default(uuid())
+  hrId         String
+  hr           HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  type         String
+  start        String
+  end          String
+  hours        Decimal    @default(0) @db.Decimal(8, 2)
+  days         Decimal    @default(0) @db.Decimal(6, 1)
+  note         String?
+  certUrl      String?
+  certName     String?
+  /// Pending | Approved | Declined | Resubmit requested | Cancelled | Cancelled by HR | Replaced
+  status       String     @default("Pending")
+  reason       String?
+  decidedAt    DateTime?
+  resubmitOfId String?
+  prevReason   String?
+  createdAt    DateTime   @default(now())
+
+  @@index([hrId])
+  @@index([status])
+}
+
+/// A pay period's payslip — automatic draft or HR-entered, shown once published.
+model HrPayslip {
+  id          String     @id @default(uuid())
+  hrId        String
+  hr          HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  /// "M:2026-12" (monthly) or "F:2026-12-03" (fortnight, by pay date)
+  periodKey   String
+  payDate     String
+  periodFrom  String
+  periodTo    String
+  currency    String
+  /// AUTO | MANUAL
+  source      String     @default("AUTO")
+  /// DRAFT | PUBLISHED
+  status      String     @default("DRAFT")
+  gross       Decimal    @db.Decimal(14, 2)
+  tax         Decimal    @default(0) @db.Decimal(14, 2)
+  super       Decimal    @default(0) @db.Decimal(14, 2)
+  deductions  Decimal    @default(0) @db.Decimal(14, 2)
+  net         Decimal    @db.Decimal(14, 2)
+  /// Full breakdown (hours, days, codes, adjustments, notes).
+  data        Json       @default("{}")
+  fileUrl     String?
+  fileName    String?
+  publishedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@unique([hrId, periodKey])
+}
+
+/// Issued appointment letter (snapshot) and its acceptance. Latest row is current.
+model HrLetter {
+  id         String     @id @default(uuid())
+  hrId       String
+  hr         HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  snapshot   Json
+  issuedAt   DateTime   @default(now())
+  issuedBy   String?
+  signedName String?
+  signedAt   DateTime?
+
+  @@index([hrId])
+}
+
+/// Company policy (PDF). A new version replaces the file and keeps the id.
+model HrPolicy {
+  id                String        @id @default(uuid())
+  name              String
+  version           String
+  requiresSignature Boolean       @default(true)
+  fileUrl           String?
+  fileName          String?
+  active            Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  acks              HrPolicyAck[]
+}
+
+/// Acknowledgement or signature of one policy version.
+model HrPolicyAck {
+  id         String     @id @default(uuid())
+  policyId   String
+  policy     HrPolicy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  hrId       String
+  hr         HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  version    String
+  signedName String?
+  at         DateTime   @default(now())
+
+  @@unique([policyId, hrId, version])
+}
+
+/// Interview recording shared with one person (watch only).
+model HrInterview {
+  id          String     @id @default(uuid())
+  hrId        String
+  hr          HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  title       String
+  date        String
+  note        String?
+  fileUrl     String
+  size        Int
+  contentType String
+  createdAt   DateTime   @default(now())
+
+  @@index([hrId])
+}
+
+/// Company announcement shown on every employee's Home page.
+model HrAnnouncement {
+  id        String   @id @default(uuid())
+  title     String
+  body      String
+  postedBy  String?
+  createdAt DateTime @default(now())
+}
+
+/// Task HR assigns to an employee (Home page "My tasks").
+model HrTask {
+  id        String     @id @default(uuid())
+  hrId      String
+  hr        HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  title     String
+  due       String?
+  priority  String     @default("Normal")
+  note      String?
+  batchId   String?
+  doneAt    DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([hrId])
+}
+
+/// Performance goal set by HR; the employee reports progress.
+model HrGoal {
+  id           String     @id @default(uuid())
+  hrId         String
+  hr           HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  title        String
+  target       String?
+  due          String?
+  progress     Int        @default(0)
+  progressNote String?
+  progressAt   DateTime?
+  createdAt    DateTime   @default(now())
+
+  @@index([hrId])
+}
+
+/// Performance review shared with an employee.
+model HrReview {
+  id             String     @id @default(uuid())
+  hrId           String
+  hr             HrEmployee @relation(fields: [hrId], references: [id], onDelete: Cascade)
+  period         String
+  rating         Int
+  strengths      String?
+  improve        String?
+  by             String?
+  acknowledgedAt DateTime?
+  createdAt      DateTime   @default(now())
+
+  @@index([hrId])
+}
+
+/// Public holiday added by HR, or a built-in one HR has hidden (removed = true).
+model HrHoliday {
+  id         String  @id @default(uuid())
+  country    String
+  date       String
+  name       String
+  substitute Boolean @default(false)
+  removed    Boolean @default(false)
+
+  @@unique([country, date, name])
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Eye, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { adminApi, type PendingUser, type TeamRole } from '@/api/resources';
@@ -15,6 +15,29 @@ import { EditEmployeeDialog, ManageEmployeePasswordDialog } from '@/components/t
 import { AssignRolesDialog, RoleFormDialog } from '@/components/team/TeamRoleDialogs';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { describeAccess } from '@/lib/staffAccess';
+import { HrDashboardTab } from '@/components/team/hr/HrDashboardTab';
+import { HrStartersTab } from '@/components/team/hr/HrStartersTab';
+import { HrVerificationTab } from '@/components/team/hr/HrVerificationTab';
+import { HrAttendanceTab } from '@/components/team/hr/HrAttendanceTab';
+import { HrPayslipsTab } from '@/components/team/hr/HrPayslipsTab';
+import { HrPerformanceTab } from '@/components/team/hr/HrPerformanceTab';
+import { HrTasksTab } from '@/components/team/hr/HrTasksTab';
+import { HrInterviewsTab } from '@/components/team/hr/HrInterviewsTab';
+import { HrLettersTab } from '@/components/team/hr/HrLettersTab';
+import { HrSettingsTab } from '@/components/team/hr/HrSettingsTab';
+
+const HR_TABS: [string, string][] = [
+  ['hr-dashboard', 'HR dashboard'],
+  ['hr-starters', 'New starters'],
+  ['hr-verify', 'Verification'],
+  ['hr-attendance', 'Attendance & leave'],
+  ['hr-payslips', 'Payslips'],
+  ['hr-performance', 'Performance'],
+  ['hr-tasks', 'HR tasks'],
+  ['hr-interviews', 'Interviews'],
+  ['hr-letters', 'Letters & policies'],
+  ['hr-settings', 'HR settings'],
+];
 
 function Kpi({ title, value, tone }: { title: string; value: string; tone?: string }) {
   return (
@@ -30,6 +53,23 @@ function Kpi({ title, value, tone }: { title: string; value: string; tone?: stri
 export default function TeamDashboardPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') || 'overview';
+  const setTab = (t: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.set('tab', t);
+        return n;
+      },
+      { replace: true }
+    );
+  // The person opened in New starters / selected in Attendance (from dashboard links).
+  const [hrPerson, setHrPerson] = useState<string | null>(null);
+  const go = (t: string, employeeId?: string) => {
+    if (employeeId) setHrPerson(employeeId);
+    setTab(t);
+  };
   const startImpersonation = useAuth((s) => s.startImpersonation);
   const [editEmp, setEditEmp] = useState<PendingUser | null>(null);
   const [managePw, setManagePw] = useState<PendingUser | null>(null);
@@ -85,11 +125,16 @@ export default function TeamDashboardPage() {
         </p>
       </div>
 
-      <Tabs defaultValue="overview">
-        <TabsList>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList style={{ flexWrap: 'wrap', height: 'auto', justifyContent: 'flex-start' }}>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="portals">Employee portals</TabsTrigger>
+          {HR_TABS.map(([v, l]) => (
+            <TabsTrigger key={v} value={v}>
+              {l}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
         {/* ── Overview ─────────────────────────────────── */}
@@ -338,6 +383,18 @@ export default function TeamDashboardPage() {
             )}
           </section>
         </TabsContent>
+
+        {/* ── HR (employee portal management) ─────────── */}
+        <TabsContent value="hr-dashboard">{tab === 'hr-dashboard' && <HrDashboardTab go={go} />}</TabsContent>
+        <TabsContent value="hr-starters">{tab === 'hr-starters' && <HrStartersTab openId={hrPerson} setOpenId={setHrPerson} />}</TabsContent>
+        <TabsContent value="hr-verify">{tab === 'hr-verify' && <HrVerificationTab openPerson={(id) => go('hr-starters', id)} />}</TabsContent>
+        <TabsContent value="hr-attendance">{tab === 'hr-attendance' && <HrAttendanceTab employeeId={hrPerson} setEmployeeId={setHrPerson} />}</TabsContent>
+        <TabsContent value="hr-payslips">{tab === 'hr-payslips' && <HrPayslipsTab />}</TabsContent>
+        <TabsContent value="hr-performance">{tab === 'hr-performance' && <HrPerformanceTab />}</TabsContent>
+        <TabsContent value="hr-tasks">{tab === 'hr-tasks' && <HrTasksTab openPerson={(id) => go('hr-starters', id)} />}</TabsContent>
+        <TabsContent value="hr-interviews">{tab === 'hr-interviews' && <HrInterviewsTab />}</TabsContent>
+        <TabsContent value="hr-letters">{tab === 'hr-letters' && <HrLettersTab />}</TabsContent>
+        <TabsContent value="hr-settings">{tab === 'hr-settings' && <HrSettingsTab />}</TabsContent>
       </Tabs>
 
       <EditEmployeeDialog

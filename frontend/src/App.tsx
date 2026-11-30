@@ -42,6 +42,13 @@ const ClientInvoiceDetail = lazy(() => import('@/pages/client/ClientInvoiceDetai
 const ClientLicencesPage = lazy(() => import('@/pages/client/ClientLicencesPage'));
 const ClientDetailsPage = lazy(() => import('@/pages/client/ClientDetailsPage'));
 const AdminVaultPage = lazy(() => import('@/pages/vault/VaultPages').then((m) => ({ default: m.AdminVaultPage })));
+const HrHomePage = lazy(() => import('@/pages/employee/hr/HomePage'));
+const HrAttendancePage = lazy(() => import('@/pages/employee/hr/AttendancePage'));
+const HrPerformancePage = lazy(() => import('@/pages/employee/hr/PerformancePage'));
+const HrPayslipsPage = lazy(() => import('@/pages/employee/hr/PayslipsPage'));
+const HrOnboardingPage = lazy(() => import('@/pages/employee/hr/OnboardingPage'));
+const HrLettersPage = lazy(() => import('@/pages/employee/hr/LettersPage'));
+const HrPoliciesPage = lazy(() => import('@/pages/employee/hr/PoliciesPage'));
 const TeamVaultPage = lazy(() => import('@/pages/vault/VaultPages').then((m) => ({ default: m.TeamVaultPage })));
 const ClientFeedbackPage = lazy(() => import('@/pages/feedback/ClientFeedbackPage'));
 const ShareTestimonialPage = lazy(() => import('@/pages/feedback/ShareTestimonialPage'));
@@ -51,7 +58,6 @@ const ClientAgreementPage = lazy(() => import('@/pages/client/ClientAgreementPag
 const ClientTasksPage = lazy(() => import('@/pages/client/ClientTasksPage'));
 const AccountPage = lazy(() => import('@/pages/account/AccountPage'));
 const EmployeeTasksPage = lazy(() => import('@/pages/employee/EmployeeTasksPage'));
-const EmployeeCustomersPage = lazy(() => import('@/pages/employee/EmployeeCustomersPage'));
 
 function Fallback() {
   return (
@@ -113,9 +119,17 @@ export default function App() {
             {/* Protected employee portal */}
             <Route element={<ProtectedRoute roles={['EMPLOYEE']} />}>
               <Route path="/employee" element={<EmployeeLayout />}>
-                <Route index element={<Navigate to="/employee/tasks" replace />} />
+                <Route index element={<Navigate to="/employee/home" replace />} />
+                <Route path="home" element={<HrHomePage />} />
                 <Route path="tasks" element={<EmployeeTasksPage />} />
-                <Route path="customers" element={<EmployeeCustomersPage />} />
+                <Route path="attendance" element={<HrAttendancePage />} />
+                <Route path="performance" element={<HrPerformancePage />} />
+                <Route path="payslips" element={<HrPayslipsPage />} />
+                <Route path="onboarding" element={<HrOnboardingPage />} />
+                <Route path="letters" element={<HrLettersPage />} />
+                <Route path="policies" element={<HrPoliciesPage />} />
+                {/* Assigned Customers tab removed — old links land on Tasks. */}
+                <Route path="customers" element={<Navigate to="/employee/tasks" replace />} />
                 <Route path="vault" element={<TeamVaultPage />} />
                 <Route path="account" element={<AccountPage />} />
               </Route>

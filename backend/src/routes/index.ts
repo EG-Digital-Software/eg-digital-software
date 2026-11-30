@@ -15,6 +15,8 @@ import abnRoutes from './abn.routes.js';
 import fileRoutes from './file.routes.js';
 import vaultRoutes from './vault.routes.js';
 import feedbackRoutes from './feedback.routes.js';
+import hrEmployeeRoutes from './hrEmployee.routes.js';
+import hrAdminRoutes from './hrAdmin.routes.js';
 import * as socialCtrl from '../controllers/social.controller.js';
 
 const router = Router();
@@ -35,6 +37,9 @@ router.use('/payments', paymentRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/client', clientRoutes);
 router.use('/supplier', supplierRoutes);
+// HR portal (mounted before the wider /employee and /admin routers).
+router.use('/employee/hr', hrEmployeeRoutes);
+router.use('/admin/hr', hrAdminRoutes);
 router.use('/employee', employeeRoutes);
 router.use('/admin', adminRoutes);
 router.use('/notifications', notificationRoutes);

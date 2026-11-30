@@ -1,4 +1,4 @@
-import { Building2, ListChecks, User, Vault } from 'lucide-react';
+import { BarChart3, CalendarDays, FileSignature, FileText, Home, ListChecks, User, UserCheck, Vault, Wallet } from 'lucide-react';
 import { employeeTaskApi } from '@/api/tasks';
 import { useBoardHasNewActivity } from '@/lib/taskSeen';
 import { PortalShell } from '@/components/layout/PortalShell';
@@ -23,7 +23,7 @@ export function EmployeeLayout() {
   return (
     <PortalShell
       portalName="Team Portal"
-      home="/employee/tasks"
+      home="/employee/home"
       crumbRoot="Team"
       accountLine={
         user && (
@@ -36,8 +36,14 @@ export function EmployeeLayout() {
         )
       }
       nav={[
+        { to: '/employee/home', label: 'Home', icon: Home },
         { to: '/employee/tasks', label: 'Tasks', icon: ListChecks, activity: tasksDot },
-        { to: '/employee/customers', label: 'Assigned Customers', icon: Building2 },
+        { to: '/employee/attendance', label: 'Attendance', icon: CalendarDays },
+        { to: '/employee/performance', label: 'Performance', icon: BarChart3 },
+        { to: '/employee/payslips', label: 'Payslips', icon: Wallet },
+        { to: '/employee/onboarding', label: 'Onboarding', icon: UserCheck },
+        { to: '/employee/letters', label: 'Letters', icon: FileSignature },
+        { to: '/employee/policies', label: 'Company policies', icon: FileText },
         ...granted,
         { to: '/employee/vault', label: 'Vault', icon: Vault },
       ]}
