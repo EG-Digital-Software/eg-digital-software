@@ -1,4 +1,4 @@
-import { api, request } from './client';
+import { api, request, uploadFileName } from './client';
 import type {
   AppNotification,
   AvailableProduct,
@@ -35,7 +35,7 @@ export const portalApi = {
   /** Submit a filled + signed agreement PDF (a local file) for admin approval. */
   signDocument: (documentId: string, fileUri: string, fileName: string, filledFieldIds: string[]) => {
     const form = new FormData();
-    form.append('file', { uri: fileUri, name: fileName, type: 'application/pdf' } as never);
+    form.append('file', { uri: fileUri, name: uploadFileName(fileName, 'agreement', '.pdf'), type: 'application/pdf' } as never);
     form.append('filledFieldIds', JSON.stringify(filledFieldIds));
     return request<CustomerDocument>(`/client/documents/${documentId}/sign`, { method: 'POST', body: form });
   },

@@ -1,5 +1,5 @@
 import { API_URL } from '../../config';
-import { ApiError, api, getSession, refreshSession, request } from '../client';
+import { ApiError, api, getSession, refreshSession, request, uploadFileName } from '../client';
 
 /**
  * Admin customer API (the web admin's `customerApi`). Paths and payloads match
@@ -343,7 +343,7 @@ export const adminCustomersApi = {
   /** Admin fills the fields the client left empty on the submitted copy (a local PDF file). */
   fillDocument: (clientId: string, documentId: string, fileUri: string, fileName: string, filledFieldIds: string[]) => {
     const form = new FormData();
-    form.append('file', { uri: fileUri, name: fileName, type: 'application/pdf' } as never);
+    form.append('file', { uri: fileUri, name: uploadFileName(fileName, 'agreement', '.pdf'), type: 'application/pdf' } as never);
     form.append('filledFieldIds', JSON.stringify(filledFieldIds));
     return request<AdminDocument>(`/customers/${enc(clientId)}/documents/${enc(documentId)}/fill`, { method: 'POST', body: form });
   },

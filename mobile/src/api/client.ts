@@ -180,16 +180,39 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     return fetch(`${API_URL}${path}`, { method: opts.method ?? 'GET', headers, body, credentials: 'include' });
   };
 
-  let res: Response;
-  try {
-    res = await send();
-  } catch {
+  // A file upload that fails before any response (a dropped mobile connection,
+  // a socket reset) is retried once before giving up.
+  const tries = opts.body instanceof FormData ? 2 : 1;
+  const sendSafe = async () => {
+    let last: unknown;
+    for (let i = 0; i < tries; i++) {
+      try {
+        return await send();
+      } catch (e) {
+        last = e;
+      }
+    }
+    if (__DEV__) console.warn(`[api] ${opts.method ?? 'GET'} ${path} failed:`, last);
     throw new ApiError('Network error — check your connection and try again.', 0);
-  }
+  };
+
+  let res = await sendSafe();
   if (res.status === 401 && !opts.noRetry && session) {
-    if (await refreshSession()) res = await send();
+    if (await refreshSession()) res = await sendSafe();
   }
   return parse<T>(res);
+}
+
+/**
+ * A multipart file name that every platform accepts. Android's HTTP stack rejects
+ * a non-ASCII header value (an en dash, an accent, Hindi text in the file name)
+ * before the request is sent, which shows up as a "network error". The API never
+ * uses the uploaded name for agreements, so the original name is not needed.
+ */
+export function uploadFileName(name: string | null | undefined, fallback = 'file', ext = ''): string {
+  const base = (name || '').normalize('NFKD').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').replace(/^[_.]+|_+$/g, '');
+  const safe = base.slice(-80) || fallback;
+  return ext && !safe.toLowerCase().endsWith(ext) ? `${safe}${ext}` : safe;
 }
 
 export const api = {
