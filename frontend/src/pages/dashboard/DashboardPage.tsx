@@ -272,14 +272,14 @@ export default function DashboardPage() {
         </Link>
         <Link to="/admin/billing" className="glass card up" style={{ padding: 20, color: 'inherit', textDecoration: 'none' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <div className="eyebrow">Sales (month)</div>
+            <div className="eyebrow">Total sales</div>
             {heroPeek.isPrivate && <PeekButton peeking={heroPeek.peeking} onToggle={heroPeek.toggle} />}
           </div>
           <div className="disp stat" style={{ fontSize: 30, fontWeight: 600, marginTop: 10 }}>
-            {heroPeek.hidden ? <Dots money /> : s ? formatCurrency(s.totalSales.current) : '—'}
+            {heroPeek.hidden ? <Dots money /> : s ? formatCurrency(s.totalSales.allTime) : '—'}
           </div>
           <div className="muted" style={{ fontSize: 12 }}>
-            Invoiced this month
+            Invoiced all time
           </div>
         </Link>
       </div>
@@ -291,15 +291,11 @@ export default function DashboardPage() {
           <>
             <StatCard
               money
-              title="Sales (month)"
+              title="Total sales"
               to="/admin/billing"
-              hint="Value invoiced this month, paid or not (drafts and cancellations excluded)"
-              value={formatCurrency(s.totalSales.current)}
-              footer={
-                <span className="flex items-center gap-1.5">
-                  <StatDelta value={s.totalSales.changePct} /> vs last month
-                </span>
-              }
+              hint="Value invoiced across all time, paid or not (drafts and cancellations excluded)"
+              value={formatCurrency(s.totalSales.allTime)}
+              footer={<span>{formatCurrency(s.totalSales.current)} this month</span>}
             />
             <StatCard
               title="Total customers"

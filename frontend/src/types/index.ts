@@ -382,7 +382,7 @@ export interface Invoice {
 }
 
 export interface DashboardSummary {
-  totalSales: { current: number; previous: number; changePct: number };
+  totalSales: { allTime: number; current: number; previous: number; changePct: number };
   revenue: { current: number; previous: number; changePct: number };
   customers: { total: number; new: number; changePct: number };
   products: { active: number; lowStock: number };

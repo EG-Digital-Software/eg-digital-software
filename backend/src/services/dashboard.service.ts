@@ -50,11 +50,21 @@ async function sumInvoiced(start: Date, end: Date): Promise<number> {
   return Number(agg._sum.total ?? 0);
 }
 
+/** Value invoiced across all time — every counted invoice, paid or not. */
+async function sumInvoicedAllTime(): Promise<number> {
+  const agg = await prisma.invoice.aggregate({
+    _sum: { total: true },
+    where: { status: { in: COUNTED } },
+  });
+  return Number(agg._sum.total ?? 0);
+}
+
 export async function getSummary() {
   const thisMonth = monthRange(0);
   const lastMonth = monthRange(1);
 
   const [
+    salesAllTime,
     salesThis,
     salesLast,
     revenueThis,
@@ -70,6 +80,7 @@ export async function getSummary() {
   ] = await Promise.all([
     // Sales = value invoiced. Revenue = cash actually collected. These were the
     // same query before, so both KPI cards always showed an identical number.
+    sumInvoicedAllTime(),
     sumInvoiced(thisMonth.start, thisMonth.end),
     sumInvoiced(lastMonth.start, lastMonth.end),
     sumPaid({ status: 'SUCCESS', paidAt: { gte: thisMonth.start, lt: thisMonth.end } }),
@@ -110,6 +121,7 @@ export async function getSummary() {
 
   return {
     totalSales: {
+      allTime: Number(salesAllTime.toFixed(2)),
       current: salesThis,
       previous: salesLast,
       changePct: pctChange(salesThis, salesLast),
