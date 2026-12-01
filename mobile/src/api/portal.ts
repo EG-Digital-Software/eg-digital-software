@@ -1,4 +1,4 @@
-import { api, request, uploadFileName } from './client';
+import { api, uploadFile } from './client';
 import type {
   AppNotification,
   AvailableProduct,
@@ -33,12 +33,11 @@ export const portalApi = {
   addProduct: (productId: string) => api.post<{ id: string }>('/client/products', { productId }),
   signer: () => api.get<{ name: string; ip: string }>('/client/signer'),
   /** Submit a filled + signed agreement PDF (a local file) for admin approval. */
-  signDocument: (documentId: string, fileUri: string, fileName: string, filledFieldIds: string[]) => {
-    const form = new FormData();
-    form.append('file', { uri: fileUri, name: uploadFileName(fileName, 'agreement', '.pdf'), type: 'application/pdf' } as never);
-    form.append('filledFieldIds', JSON.stringify(filledFieldIds));
-    return request<CustomerDocument>(`/client/documents/${documentId}/sign`, { method: 'POST', body: form });
-  },
+  signDocument: (documentId: string, fileUri: string, _fileName: string, filledFieldIds: string[]) =>
+    uploadFile<CustomerDocument>(`/client/documents/${documentId}/sign`, fileUri, {
+      mimeType: 'application/pdf',
+      parameters: { filledFieldIds: JSON.stringify(filledFieldIds) },
+    }),
   notifications: () => api.get<{ items: AppNotification[]; unread: number }>('/notifications'),
   notificationCount: () => api.get<{ unread: number }>('/notifications/count'),
   markRead: (id: string) => api.post(`/notifications/${id}/read`),

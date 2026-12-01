@@ -1,5 +1,5 @@
 import { API_URL } from '../../config';
-import { ApiError, api, getSession, refreshSession, request, uploadFileName } from '../client';
+import { ApiError, api, getSession, refreshSession, request, uploadFile } from '../client';
 
 /**
  * Admin customer API (the web admin's `customerApi`). Paths and payloads match
@@ -341,12 +341,11 @@ export const adminCustomersApi = {
     body: { fileName?: string; status?: 'SUBMITTED' | 'APPROVED' | 'REJECTED'; fields?: AdminAgreementField[] }
   ) => api.patch<AdminDocument>(`/customers/${enc(clientId)}/documents/${enc(documentId)}`, body),
   /** Admin fills the fields the client left empty on the submitted copy (a local PDF file). */
-  fillDocument: (clientId: string, documentId: string, fileUri: string, fileName: string, filledFieldIds: string[]) => {
-    const form = new FormData();
-    form.append('file', { uri: fileUri, name: uploadFileName(fileName, 'agreement', '.pdf'), type: 'application/pdf' } as never);
-    form.append('filledFieldIds', JSON.stringify(filledFieldIds));
-    return request<AdminDocument>(`/customers/${enc(clientId)}/documents/${enc(documentId)}/fill`, { method: 'POST', body: form });
-  },
+  fillDocument: (clientId: string, documentId: string, fileUri: string, _fileName: string, filledFieldIds: string[]) =>
+    uploadFile<AdminDocument>(`/customers/${enc(clientId)}/documents/${enc(documentId)}/fill`, fileUri, {
+      mimeType: 'application/pdf',
+      parameters: { filledFieldIds: JSON.stringify(filledFieldIds) },
+    }),
   deleteDocument: (clientId: string, documentId: string) =>
     api.del<{ id: string }>(`/customers/${enc(clientId)}/documents/${enc(documentId)}`),
   /** The signed-in admin's name + IP for the "Signed By" footer. */

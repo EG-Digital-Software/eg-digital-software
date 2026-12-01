@@ -1,3 +1,4 @@
+import * as LegacyFS from 'expo-file-system/legacy';
 import { API_URL } from '../config';
 import type { User } from './types';
 
@@ -59,15 +60,19 @@ export function getSession() {
 const HEADERS = { 'X-Client': 'mobile' };
 
 async function parse<T>(res: Response): Promise<T> {
-  const text = await res.text();
+  return parseBody<T>(res.status, await res.text());
+}
+
+function parseBody<T>(status: number, text: string): T {
+  const ok = status >= 200 && status < 300;
   let json: { success?: boolean; message?: string; data?: T } | null = null;
   try {
     json = text ? JSON.parse(text) : null;
   } catch {
     // Non-JSON (e.g. a proxy error page) — handled below.
   }
-  if (!res.ok || !json || json.success === false) {
-    throw new ApiError(json?.message || `Request failed (${res.status})`, res.status);
+  if (!ok || !json || json.success === false) {
+    throw new ApiError(json?.message || `Request failed (${status})`, status);
   }
   return json.data as T;
 }
@@ -204,15 +209,52 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 }
 
 /**
- * A multipart file name that every platform accepts. Android's HTTP stack rejects
- * a non-ASCII header value (an en dash, an accent, Hindi text in the file name)
- * before the request is sent, which shows up as a "network error". The API never
- * uses the uploaded name for agreements, so the original name is not needed.
+ * Upload a local file as multipart/form-data with the native uploader
+ * (NSURLSession on iOS, OkHttp on Android) instead of fetch + FormData.
+ *
+ * On iOS, React Native's fetch reported the signed-agreement upload as a
+ * "network error": the multipart body is built from the file URI inside RN's
+ * networking layer, and when that request is cut short the app gets no
+ * response at all. The native uploader streams the file straight from disk and
+ * always hands back the server's status and body, so a real error message
+ * (or a 401 to refresh on) reaches the user instead.
+ *
+ * The part's file name is the local file's own name, so keep it ASCII.
  */
-export function uploadFileName(name: string | null | undefined, fallback = 'file', ext = ''): string {
-  const base = (name || '').normalize('NFKD').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').replace(/^[_.]+|_+$/g, '');
-  const safe = base.slice(-80) || fallback;
-  return ext && !safe.toLowerCase().endsWith(ext) ? `${safe}${ext}` : safe;
+export async function uploadFile<T>(
+  path: string,
+  fileUri: string,
+  opts: { fieldName?: string; mimeType?: string; parameters?: Record<string, string> } = {}
+): Promise<T> {
+  const send = async () => {
+    const headers: Record<string, string> = { ...HEADERS };
+    if (session?.accessToken) headers.Authorization = `Bearer ${session.accessToken}`;
+    let last: unknown;
+    // A dropped connection before any response is retried once.
+    for (let i = 0; i < 2; i++) {
+      try {
+        return await LegacyFS.uploadAsync(`${API_URL}${path}`, fileUri, {
+          httpMethod: 'POST',
+          uploadType: LegacyFS.FileSystemUploadType.MULTIPART,
+          fieldName: opts.fieldName ?? 'file',
+          mimeType: opts.mimeType,
+          parameters: opts.parameters,
+          headers,
+          sessionType: LegacyFS.FileSystemSessionType.FOREGROUND,
+        });
+      } catch (e) {
+        last = e;
+      }
+    }
+    if (__DEV__) console.warn(`[api] upload ${path} failed:`, last);
+    throw new ApiError('Network error — check your connection and try again.', 0);
+  };
+
+  let res = await send();
+  if (res.status === 401 && session) {
+    if (await refreshSession()) res = await send();
+  }
+  return parseBody<T>(res.status, res.body ?? '');
 }
 
 export const api = {
