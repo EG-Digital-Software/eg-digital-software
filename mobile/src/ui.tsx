@@ -590,6 +590,48 @@ function AdminBanner() {
   );
 }
 
+/**
+ * Pull-to-refresh spinner that only shows when the user pulls.
+ *
+ * Screens pass `isRefetching`, which is also true during background polling
+ * and the refetch on returning to the app. Feeding that straight into
+ * RefreshControl made iOS show the spinner and push the content down every
+ * few seconds, so the app looked like it kept reloading by itself.
+ */
+function usePullToRefresh(refreshing: boolean | undefined, onRefresh: (() => void) | undefined) {
+  const [pulled, setPulled] = useState(false);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (!pulled) return;
+    if (refreshing) {
+      started.current = true;
+      return;
+    }
+    if (started.current) {
+      setPulled(false);
+      return;
+    }
+    // The fetch never started (or finished before we saw it) — don't spin forever.
+    const t = setTimeout(() => setPulled(false), 1500);
+    return () => clearTimeout(t);
+  }, [pulled, refreshing]);
+
+  // Hard cap in case a request hangs.
+  useEffect(() => {
+    if (!pulled) return;
+    const t = setTimeout(() => setPulled(false), 15_000);
+    return () => clearTimeout(t);
+  }, [pulled]);
+
+  const onPull = () => {
+    started.current = false;
+    setPulled(true);
+    onRefresh?.();
+  };
+  return { spinning: pulled, onPull };
+}
+
 export function Screen({
   title,
   back,
@@ -606,6 +648,7 @@ export function Screen({
   padBottom?: number;
 }) {
   const kb = useFocusedInputVisible();
+  const pull = usePullToRefresh(refreshing, onRefresh);
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
       <AppBar title={title} back={back} />
@@ -614,7 +657,7 @@ export function Screen({
           {...kb.scrollProps}
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingHorizontal: GUTTER, paddingTop: 12, paddingBottom: padBottom }}
-          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.navy} /> : undefined}
+          refreshControl={onRefresh ? <RefreshControl refreshing={pull.spinning} onRefresh={pull.onPull} tintColor={colors.navy} /> : undefined}
         >
           <RevealContext.Provider value={kb.reveal}>
             {/* Width cap on an inner view, never on the scroll content container (iOS hit-testing). */}

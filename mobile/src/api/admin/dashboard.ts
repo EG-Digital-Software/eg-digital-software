@@ -9,8 +9,8 @@ import { api, ApiError, getSession, refreshSession } from '../client';
 // ─── Types ────────────────────────────────────────────────
 
 export interface DashboardSummary {
-  /** Value invoiced this month (drafts and cancellations excluded). */
-  totalSales: { current: number; previous: number; changePct: number };
+  /** Value invoiced (drafts and cancellations excluded): all time, and this month. */
+  totalSales: { allTime?: number; current: number; previous: number; changePct: number };
   /** Cash collected this month. */
   revenue: { current: number; previous: number; changePct: number };
   customers: { total: number; new: number; changePct: number };

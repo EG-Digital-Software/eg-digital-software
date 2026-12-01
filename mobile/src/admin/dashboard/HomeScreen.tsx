@@ -162,9 +162,14 @@ function Summary({ s, pendingN }: { s: DashboardSummary; pendingN: number | null
 
   const tiles: { title: string; value: string; foot: React.ReactNode; tone?: string; go: () => void }[] = [
     {
-      title: 'Sales (month)',
-      value: dollars(s.totalSales.current),
-      foot: <FootDelta v={s.totalSales.changePct} text="vs last month" />,
+      title: 'Total sales',
+      // `allTime` comes from the updated API; until that is live, show a dash.
+      value: s.totalSales.allTime != null ? dollars(s.totalSales.allTime) : '—',
+      foot: (
+        <Muted size={12} numberOfLines={1}>
+          {dollars(s.totalSales.current)} this month
+        </Muted>
+      ),
       go: () => nav.navigate('Billing'),
     },
     {
