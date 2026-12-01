@@ -38,6 +38,7 @@ const schema = z.object({
   worldlineWebhookKeyId: z.string().max(120).optional(),
   worldlineWebhookSecret: z.string().max(255).optional(),
   cardPaymentsEnabled: z.boolean(),
+  payOnlineCardEnabled: z.boolean(),
   upiEnabled: z.boolean(),
   upiId: z.string().max(120).optional(),
   bankTransferEnabled: z.boolean(),
@@ -71,6 +72,7 @@ export default function PaymentSettingsForm() {
       provider: 'worldline',
       worldlineEnvironment: 'live',
       cardPaymentsEnabled: true,
+      payOnlineCardEnabled: true,
       upiEnabled: false,
       bankTransferEnabled: false,
     },
@@ -90,6 +92,7 @@ export default function PaymentSettingsForm() {
       worldlineWebhookKeyId: data.worldlineWebhookKeyId ?? '',
       worldlineWebhookSecret: '',
       cardPaymentsEnabled: data.cardPaymentsEnabled,
+      payOnlineCardEnabled: data.payOnlineCardEnabled !== false,
       upiEnabled: data.upiEnabled,
       upiId: data.upiId ?? '',
       bankTransferEnabled: data.bankTransferEnabled,
@@ -298,6 +301,11 @@ export default function PaymentSettingsForm() {
             label="Accept card payments"
             description="Show card options (Visa, Mastercard, Amex, Google Pay) on invoices and the pay page."
             {...register('cardPaymentsEnabled')}
+          />
+          <Toggle
+            label="Show Pay online card on invoices"
+            description="Show the Pay online card (QR code, pay link and card logos) in the How to pay section of every invoice. Turn off to hide it."
+            {...register('payOnlineCardEnabled')}
           />
         </div>
       </section>

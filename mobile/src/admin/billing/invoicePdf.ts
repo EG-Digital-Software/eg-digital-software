@@ -212,13 +212,14 @@ export function invoiceHtml(
   const hasBank = !!pay?.bankTransferEnabled && !!(pay.accountNumber || pay.bsb);
   const hasUpi = !!pay?.upiEnabled && !!pay.upiId;
   const cardsOn = !pay || pay.cardPaymentsEnabled;
+  const payOnlineOn = pay?.payOnlineCardEnabled !== false;
   const st = INVOICE_STATUS[invoice.status] ?? INVOICE_STATUS.DRAFT;
   const bankRow = (l: string, v?: string | null) => (v ? `<div class="kv"><span class="mu">${esc(l)}</span><span class="b">${esc(v)}</span></div>` : '');
   const sumRow = (l: string, v: string, muted?: boolean) =>
     `<div class="kv"><span class="${muted ? 'mu' : ''}">${esc(l)}</span><span>${v}</span></div>`;
 
   const payOnline =
-    payUrl || invoice.paymentQrUrl || cardsOn
+    payOnlineOn && (payUrl || invoice.paymentQrUrl || cardsOn)
       ? `<div class="paycard"><div class="pt"><span class="bar"></span>Pay online</div>
           <div class="flex">
             ${invoice.paymentQrUrl ? `<img class="qr" src="${esc(invoice.paymentQrUrl)}" alt="Scan to pay">` : ''}

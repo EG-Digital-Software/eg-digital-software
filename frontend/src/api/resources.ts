@@ -531,6 +531,7 @@ export interface PaymentSettings {
   worldlineApiKeyId: string;
   worldlineWebhookKeyId: string;
   cardPaymentsEnabled: boolean;
+  payOnlineCardEnabled: boolean;
   upiEnabled: boolean;
   upiId: string;
   bankTransferEnabled: boolean;

@@ -26,6 +26,8 @@ export interface PaymentSettings {
   worldlineWebhookKeyId: string;
   worldlineWebhookSecret: string;
   cardPaymentsEnabled: boolean;
+  /** Show the "Pay online" card (QR, pay link, card marks) on invoices. */
+  payOnlineCardEnabled: boolean;
   upiEnabled: boolean;
   upiId: string;
   bankTransferEnabled: boolean;
@@ -50,6 +52,7 @@ const DEFAULTS: PaymentSettings = {
   worldlineWebhookKeyId: '',
   worldlineWebhookSecret: '',
   cardPaymentsEnabled: true,
+  payOnlineCardEnabled: true,
   upiEnabled: false,
   upiId: '',
   bankTransferEnabled: false,
@@ -146,6 +149,7 @@ export async function getPublicPaymentSettings() {
     // The pay page hides the card button rather than failing at checkout.
     cardGatewayReady: s.provider === 'worldline' ? worldlineReady(s) : true,
     cardPaymentsEnabled: s.cardPaymentsEnabled,
+    payOnlineCardEnabled: s.payOnlineCardEnabled,
     upiEnabled: s.upiEnabled,
     upiId: s.upiId,
     bankTransferEnabled: s.bankTransferEnabled,

@@ -85,6 +85,7 @@ export interface OrganisationSettings {
 /** Non-sensitive payment settings shown on the invoice / pay page. */
 export interface PublicPaymentSettings {
   cardPaymentsEnabled: boolean;
+  payOnlineCardEnabled?: boolean;
   upiEnabled: boolean;
   upiId?: string | null;
   bankTransferEnabled: boolean;
@@ -216,6 +217,7 @@ export interface PaymentSettings {
   worldlineApiKeyId: string;
   worldlineWebhookKeyId: string;
   cardPaymentsEnabled: boolean;
+  payOnlineCardEnabled: boolean;
   upiEnabled: boolean;
   upiId: string;
   bankTransferEnabled: boolean;

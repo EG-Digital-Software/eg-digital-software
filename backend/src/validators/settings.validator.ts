@@ -41,6 +41,7 @@ export const paymentSettingsSchema = z.object({
   worldlineWebhookKeyId: z.string().max(120).optional(),
   worldlineWebhookSecret: z.string().max(255).optional(),
   cardPaymentsEnabled: z.boolean().optional(),
+  payOnlineCardEnabled: z.boolean().optional(),
   upiEnabled: z.boolean().optional(),
   upiId: z.string().max(120).optional(),
   bankTransferEnabled: z.boolean().optional(),

@@ -99,6 +99,8 @@ export function InvoicePreview({ invoice }: { invoice: Invoice }) {
   const hasBank = !!pay?.bankTransferEnabled && !!(pay.accountNumber || pay.bsb);
   const hasUpi = !!pay?.upiEnabled && !!pay.upiId;
   const cardsOn = !pay || pay.cardPaymentsEnabled;
+  // Admins can hide the whole Pay online card (Settings → Payments); on unless switched off.
+  const payOnlineOn = pay?.payOnlineCardEnabled !== false;
 
   return (
     <div
@@ -231,7 +233,7 @@ export function InvoicePreview({ invoice }: { invoice: Invoice }) {
           <div className="sm:col-span-3">
             <PanelLabel className="mb-2">How to pay</PanelLabel>
             <div className="space-y-3">
-              {(payUrl || invoice.paymentQrUrl || cardsOn) && (
+              {payOnlineOn && (payUrl || invoice.paymentQrUrl || cardsOn) && (
                 <PayCard title="Pay online" accent={green} border={`${green}52`}>
                   <div className="flex items-start gap-3.5">
                     {invoice.paymentQrUrl &&

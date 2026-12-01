@@ -26,6 +26,7 @@ interface Form {
   worldlineWebhookKeyId: string;
   worldlineWebhookSecret: string;
   cardPaymentsEnabled: boolean;
+  payOnlineCardEnabled: boolean;
   upiEnabled: boolean;
   upiId: string;
   bankTransferEnabled: boolean;
@@ -71,6 +72,7 @@ const fromSettings = (d: PaymentSettings): Form => ({
   worldlineWebhookKeyId: d.worldlineWebhookKeyId ?? '',
   worldlineWebhookSecret: '',
   cardPaymentsEnabled: d.cardPaymentsEnabled,
+  payOnlineCardEnabled: d.payOnlineCardEnabled !== false,
   upiEnabled: d.upiEnabled,
   upiId: d.upiId ?? '',
   bankTransferEnabled: d.bankTransferEnabled,
@@ -267,6 +269,12 @@ export default function PaymentSettingsScreen() {
         body="Show card options (Visa, Mastercard, Amex, Google Pay) on invoices and the pay page."
         value={form.cardPaymentsEnabled}
         onChange={(v) => set('cardPaymentsEnabled', v)}
+      />
+      <ToggleCard
+        label="Show Pay online card on invoices"
+        body="Show the Pay online card (QR code, pay link and card logos) in the How to pay section of every invoice. Turn off to hide it."
+        value={form.payOnlineCardEnabled}
+        onChange={(v) => set('payOnlineCardEnabled', v)}
       />
 
       {/* UPI */}
