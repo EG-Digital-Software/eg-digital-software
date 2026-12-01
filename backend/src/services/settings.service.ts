@@ -221,7 +221,7 @@ const ORG_DEFAULTS: OrganisationSettings = {
   state: 'VIC',
   postcode: '3066',
   country: 'Australia',
-  billingEmail: 'connect@egeloma.com',
+  billingEmail: 'billing@egeloma.com',
   supportEmail: '',
   phone: '',
   phoneCountry: 'AU',

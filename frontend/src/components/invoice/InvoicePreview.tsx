@@ -274,8 +274,8 @@ export function InvoicePreview({ invoice }: { invoice: Invoice }) {
                 </PayCard>
               )}
 
-              {/* Short detail cards pair up so the column does not run long. */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Detail cards run the full column width, matching the Pay online card. */}
+              <div className="grid grid-cols-1 gap-3">
                 {hasUpi && (
                   <PayCard title="UPI / Google Pay" accent={green} border={`${green}52`}>
                     <dl className="space-y-1 text-[12px]">
