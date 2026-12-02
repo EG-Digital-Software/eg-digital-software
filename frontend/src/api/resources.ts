@@ -492,6 +492,10 @@ export const paymentApi = {
     (await api.post('/payments/record', { invoiceId, amount, method })).data,
   publicInvoice: async (id: string) =>
     (await api.get<ApiEnvelope<Invoice>>(`/payments/public/invoice/${id}`)).data.data,
+  /** Read-only invoice for the printable "Download PDF" page linked from the email. */
+  invoiceDocument: async (id: string, demo = false) =>
+    (await api.get<ApiEnvelope<Invoice>>(`/payments/public/invoice/${id}/document${demo ? '?demo=1' : ''}`)).data
+      .data,
   /** What the pay page will charge — the balance; card surcharges are banned. */
   quote: async (id: string) =>
     (

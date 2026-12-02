@@ -82,6 +82,10 @@ const schema = z.object({
   APP_URL: z.string().default('http://localhost:5173'),
   /** Absolute URL of the logo in email headers (must be publicly reachable by mail clients). */
   EMAIL_LOGO_URL: z.string().default('https://teamegdigital.com/eg-eloma-logo.png'),
+  /** Public web address shown and linked in email footers (login, privacy, terms). */
+  PUBLIC_PORTAL_URL: z.string().default('https://teamegdigital.com'),
+  /** The square EG Eloma bird mark used in the invoice email header. */
+  EMAIL_MARK_URL: z.string().default('https://teamegdigital.com/eg-eloma-mark.png'),
 
   // Cron jobs (billing, overdue sweep, reminders, token cleanup) write to the
   // database. Local dev shares the production DB, so set this to false locally

@@ -1,5 +1,5 @@
 import { Prisma, InvoiceStatus } from '@prisma/client';
-import { isDemoContext, prisma } from '../config/prisma.js';
+import { demoEnabled, isDemoContext, prisma, runInDemo } from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
 import type { PageQuery } from '../utils/http.js';
 import { computeInvoiceTotals, computeLine, D, periodFactor, round2, type Money } from '../utils/money.js';
@@ -11,7 +11,8 @@ import {
 import { paymentProvider, generateQrDataUrl } from './payments/index.js';
 import { notify } from './notification.service.js';
 import { deliverEmail, isPlaceholderAddress } from './email/index.js';
-import { buildInvoiceEmail } from './email/templates.js';
+import { buildInvoiceEmail } from './email/invoiceEmail.js';
+import { getOrganisationSettings, getPublicPaymentSettings } from './settings.service.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
@@ -549,6 +550,99 @@ export async function createInvoice(input: CreateInput) {
   });
 }
 
+type InvoiceForEmail = Prisma.InvoiceGetPayload<{
+  include: {
+    items: { include: { products: true } };
+    customer: { select: { clientId: true; companyName: true; tradingAs: true; contactPerson: true; addresses: true } };
+  };
+}>;
+
+/** Everything the invoice email shows, taken from the invoice, customer and settings. */
+function invoiceEmailDetails(
+  invoice: InvoiceForEmail,
+  org: Awaited<ReturnType<typeof getOrganisationSettings>>,
+  pay: Awaited<ReturnType<typeof getPublicPaymentSettings>>
+) {
+  const c = invoice.customer;
+  const num = (v: Prisma.Decimal.Value) => Number(v);
+  const lines = invoice.items.map((it) => {
+    const { lineNet } = computeLine({
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+      taxRate: it.taxRate,
+      gstType: it.gstType === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+    });
+    const names = it.products.map((p) => p.name).filter((n) => n && n !== it.description);
+    return {
+      description: it.description,
+      detail: names.length ? names.join(', ') : it.sku,
+      quantity: it.quantity,
+      unitPrice: it.quantity ? num(lineNet) / it.quantity : num(lineNet),
+      amount: num(lineNet),
+    };
+  });
+  const rates = [...new Set(invoice.items.map((it) => num(it.taxRate)))];
+
+  const addr = c.addresses.find((a) => a.type === 'BILLING') ?? c.addresses.find((a) => a.type === 'PRINCIPAL');
+  const addressLines = addr
+    ? [
+        [addr.line1, addr.line2].filter(Boolean).join(', '),
+        [addr.suburb ?? addr.city, addr.state, addr.postcode].filter(Boolean).join(' '),
+      ].filter(Boolean)
+    : [];
+
+  const days = Math.round((invoice.dueDate.getTime() - invoice.invoiceDate.getTime()) / 86_400_000);
+  // The billing period ends the day before the next one starts.
+  const periodEnd = invoice.nextBillingDate ? new Date(invoice.nextBillingDate.getTime() - 86_400_000) : null;
+  const total = num(invoice.total);
+  const amountPaid = num(invoice.amountPaid);
+  const bankReady = pay.bankTransferEnabled && !!pay.bsb && !!pay.accountNumber;
+
+  return {
+    invoiceNumber: invoice.invoiceNumber,
+    paymentReference: invoice.reference ?? invoice.invoiceNumber,
+    status: invoice.status,
+    currency: invoice.currency,
+    issueDate: invoice.invoiceDate,
+    dueDate: invoice.dueDate,
+    periodStart: periodEnd && periodEnd >= invoice.invoiceDate ? invoice.invoiceDate : null,
+    periodEnd: periodEnd && periodEnd >= invoice.invoiceDate ? periodEnd : null,
+    termLabel: days <= 0 ? 'Due on receipt' : `Net ${days} days`,
+    lines,
+    subtotal: num(invoice.subtotal),
+    tax: num(invoice.tax),
+    taxRate: rates.length === 1 && rates[0] > 0 ? rates[0] : null,
+    discount: num(invoice.discount),
+    total,
+    amountPaid,
+    amountDue: Math.max(0, Math.round((total - amountPaid) * 100) / 100),
+    customer: {
+      firstName: c.contactPerson?.trim().split(/\s+/)[0] || c.companyName || 'there',
+      displayName: c.companyName || c.tradingAs || 'Customer',
+      clientId: c.clientId,
+      addressLines,
+    },
+    org: {
+      legalName: org.legalName || org.companyName,
+      abn: org.abn,
+      addressLines: [
+        [org.addressLine1, org.addressLine2].filter(Boolean).join(', '),
+        [org.city, org.state, org.postcode].filter(Boolean).join(' '),
+      ].filter(Boolean),
+      billingEmail: org.billingEmail,
+      helpEmail: org.supportEmail || org.billingEmail,
+      phone: org.phone,
+    },
+    pay: {
+      card: pay.cardPaymentsEnabled && pay.payOnlineCardEnabled && pay.cardGatewayReady,
+      bank: bankReady
+        ? { accountName: pay.accountName, bankName: pay.bankName, bsb: pay.bsb, accountNumber: pay.accountNumber }
+        : null,
+      upiId: pay.upiEnabled && pay.upiId ? pay.upiId : null,
+    },
+  };
+}
+
 /**
  * Email the invoice to the client and mark it as sent.
  *
@@ -561,12 +655,16 @@ export async function sendInvoiceEmail(id: string): Promise<{ recipients: string
   const invoice = await prisma.invoice.findUniqueOrThrow({
     where: { id },
     include: {
+      items: { include: { products: { orderBy: { position: 'asc' } } } },
       customer: {
         select: {
+          clientId: true,
           companyName: true,
+          tradingAs: true,
           contactPerson: true,
           contactEmail: true,
           billingEmail: true,
+          addresses: true,
           users: { where: { isActive: true }, select: { email: true } },
         },
       },
@@ -605,18 +703,14 @@ export async function sendInvoiceEmail(id: string): Promise<{ recipients: string
     `${env.APP_URL.replace(/\/$/, '')}/pay/${invoice.id}`;
 
   const demo = isDemoContext();
+  const [org, pay] = await Promise.all([getOrganisationSettings(), getPublicPaymentSettings()]);
   const message = buildInvoiceEmail({
     to: primary,
     cc: cc.length ? cc.join(', ') : undefined,
-    companyName: c?.companyName ?? 'there',
-    contactName: c?.contactPerson ?? undefined,
-    invoiceNumber: invoice.invoiceNumber,
-    reference: invoice.reference,
-    amount: invoice.total.toString(),
-    currency: invoice.currency,
-    dueDate: invoice.dueDate.toISOString().slice(0, 10),
-    payUrl,
     demo,
+    ...invoiceEmailDetails(invoice, org, pay),
+    payUrl,
+    pdfUrl: `${env.PUBLIC_PORTAL_URL.replace(/\/$/, '')}/invoice/${invoice.id}/pdf${demo ? '?demo=1' : ''}`,
   });
 
   // The demo portal sends this one email for real (tagged [DEMO], no pay link).
@@ -813,6 +907,41 @@ export async function getPublicInvoice(id: string) {
   return invoice;
 }
 
+/**
+ * Read-only invoice for the public "Download PDF" page linked from the invoice
+ * email. Carries what the printed tax invoice shows (lines with their product
+ * snapshot, the customer's name, ABN and contact) and nothing else. Unlike
+ * getPublicInvoice it never creates a payment link, so it writes nothing.
+ *
+ * `demo` reads the demo database instead — demo-portal invoice emails link here
+ * with ?demo=1, and those invoices do not exist on the live database.
+ */
+export async function getInvoiceDocument(id: string, demo = false) {
+  const read = () =>
+    prisma.invoice.findUnique({
+      where: { id },
+      include: {
+        items: { include: { product: true, products: { orderBy: { position: 'asc' } } } },
+        customer: {
+          select: {
+            clientId: true,
+            companyName: true,
+            contactPerson: true,
+            abn: true,
+            billingEmail: true,
+            contactEmail: true,
+            contactMobile: true,
+            contactMobileCountry: true,
+          },
+        },
+      },
+    });
+  const invoice = demo ? (demoEnabled ? await runInDemo(read) : null) : await read();
+  // A draft has not been issued to the client yet.
+  if (!invoice || invoice.status === InvoiceStatus.DRAFT) throw ApiError.notFound('Invoice not found');
+  return invoice;
+}
+
 /** Invoices still awaiting payment — these follow live changes to what they bill. */
 const LIVE_STATUSES: InvoiceStatus[] = [
   InvoiceStatus.DRAFT,
@@ -929,7 +1058,7 @@ export async function syncUnpaidInvoices(
     where,
     include: {
       customer: { select: { clientId: true } },
-      items: { orderBy: { id: 'asc' }, include: { products: { orderBy: { position: 'asc' } } } },
+      items: { include: { products: { orderBy: { position: 'asc' } } } },
     },
   });
   const latest = await latestInvoiceIds([...new Set(invoices.map((i) => i.customerId))]);

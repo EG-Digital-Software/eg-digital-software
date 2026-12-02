@@ -26,6 +26,7 @@ const checkoutLimiter = rateLimit({
 
 // Public endpoints for the pay page + gateway callbacks.
 router.get('/public/invoice/:id', invoiceCtrl.getPublic);
+router.get('/public/invoice/:id/document', invoiceCtrl.getDocument);
 router.get('/public/settings', settings.getPublicPayment);
 router.get('/public/organisation', settings.getPublicOrganisation);
 router.get('/public/quote/:id', ctrl.publicQuote);

@@ -92,6 +92,12 @@ export const remove = asyncHandler(async (req: Request, res: Response) => {
   return ok(res, { id: req.params.id }, `Invoice ${invoiceNumber} deleted`);
 });
 
+/** Public, read-only invoice for the printable "Download PDF" page. */
+export const getDocument = asyncHandler(async (req: Request, res: Response) => {
+  const invoice = await invoiceService.getInvoiceDocument(req.params.id, req.query.demo === '1');
+  return ok(res, invoice);
+});
+
 export const getPublic = asyncHandler(async (req: Request, res: Response) => {
   const invoice = await invoiceService.getPublicInvoice(req.params.id);
   return ok(res, invoice);

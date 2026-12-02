@@ -36,6 +36,7 @@ const ApprovalsPage = lazy(() => import('@/pages/admin/ApprovalsPage'));
 const PaymentsPage = lazy(() => import('@/pages/admin/PaymentsPage'));
 const CompanyReportPage = lazy(() => import('@/pages/admin/CompanyReportPage'));
 const PayPage = lazy(() => import('@/pages/pay/PayPage'));
+const InvoicePdfPage = lazy(() => import('@/pages/pay/InvoicePdfPage'));
 const ClientDashboard = lazy(() => import('@/pages/client/ClientDashboard'));
 const ClientInvoicesPage = lazy(() => import('@/pages/client/ClientInvoicesPage'));
 const ClientInvoiceDetail = lazy(() => import('@/pages/client/ClientInvoiceDetail'));
@@ -82,6 +83,7 @@ export default function App() {
             <Route path="/:portal/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/:portal/reset-password" element={<ResetPasswordPage />} />
             <Route path="/pay/:id" element={<PayPage />} />
+            <Route path="/invoice/:id/pdf" element={<InvoicePdfPage />} />
             {/* Public legal pages (linked from the Meta and TikTok developer apps) */}
             <Route path="/privacy" element={<PrivacyLazy />} />
             <Route path="/terms" element={<TermsLazy />} />
