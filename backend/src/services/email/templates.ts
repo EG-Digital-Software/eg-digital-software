@@ -122,34 +122,49 @@ export function buildInvoiceEmail(params: {
   currency: string;
   dueDate: string;
   payUrl: string;
+  /**
+   * Sent from the demo portal: the subject is tagged [DEMO], the body says it is
+   * a sample, and there is no pay link — the demo invoice does not exist on the
+   * live pay page, and nobody should ever pay real money against sample data.
+   */
+  demo?: boolean;
 }): EmailMessage {
   const greeting = params.contactName ? `Hi ${params.contactName},` : `Hi ${params.companyName},`;
   const refLine = params.reference
     ? `<tr><td style="padding:4px 0;color:#64748b">Reference</td><td style="padding:4px 0;text-align:right;color:#0B223B;font-weight:600">${params.reference}</td></tr>`
     : '';
+  const demo = params.demo === true;
+  const demoNote = 'This is a sample invoice from the EG Eloma demo portal. No payment is needed.';
 
   return {
     to: params.to,
     cc: params.cc,
-    subject: `Invoice ${params.invoiceNumber} from EG Eloma — ${params.currency} ${params.amount}`,
+    subject: `${demo ? '[DEMO] ' : ''}Invoice ${params.invoiceNumber} from EG Eloma — ${params.currency} ${params.amount}`,
     text:
       `${greeting}\n\n` +
+      (demo ? `${demoNote}\n\n` : '') +
       `Please find your invoice ${params.invoiceNumber}` +
       (params.reference ? ` (reference ${params.reference})` : '') +
       ` for ${params.currency} ${params.amount}, due ${params.dueDate}.\n\n` +
-      `View and pay online: ${params.payUrl}\n\n` +
-      `If you have already paid, please ignore this message.\n\nEG Eloma · Australia`,
+      (demo
+        ? ''
+        : `View and pay online: ${params.payUrl}\n\nIf you have already paid, please ignore this message.\n\n`) +
+      `EG Eloma · Australia`,
     html: shell(
-      `Invoice ${params.invoiceNumber}`,
-      `${greeting}<br/><br/>Please find your invoice below. You can view the full invoice and pay securely online using the button.
+      `${demo ? '[DEMO] ' : ''}Invoice ${params.invoiceNumber}`,
+      `${greeting}<br/><br/>${
+        demo
+          ? `<div style="background:#fef3c7;border:1px solid #fcd34d;color:#92400e;border-radius:8px;padding:10px 12px;margin-bottom:12px">${demoNote}</div>Please find the invoice details below.`
+          : 'Please find your invoice below. You can view the full invoice and pay securely online using the button.'
+      }
        <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:16px">
          <tr><td style="padding:4px 0;color:#64748b">Invoice</td><td style="padding:4px 0;text-align:right;color:#0B223B;font-weight:600">${params.invoiceNumber}</td></tr>
          ${refLine}
          <tr><td style="padding:4px 0;color:#64748b">Amount due</td><td style="padding:4px 0;text-align:right;color:#0B223B;font-weight:700">${params.currency} ${params.amount}</td></tr>
          <tr><td style="padding:4px 0;color:#64748b">Due date</td><td style="padding:4px 0;text-align:right;color:#0B223B;font-weight:600">${params.dueDate}</td></tr>
        </table>
-       <br/>If you have already paid, please ignore this message.`,
-      { label: 'View & pay invoice', url: params.payUrl }
+       ${demo ? '' : '<br/>If you have already paid, please ignore this message.'}`,
+      demo ? undefined : { label: 'View & pay invoice', url: params.payUrl }
     ),
   };
 }

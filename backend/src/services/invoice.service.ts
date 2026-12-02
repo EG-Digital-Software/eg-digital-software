@@ -1,5 +1,5 @@
 import { Prisma, InvoiceStatus } from '@prisma/client';
-import { prisma } from '../config/prisma.js';
+import { isDemoContext, prisma } from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
 import type { PageQuery } from '../utils/http.js';
 import { computeInvoiceTotals, computeLine, D, periodFactor, round2, type Money } from '../utils/money.js';
@@ -10,7 +10,7 @@ import {
 } from '../utils/sequence.js';
 import { paymentProvider, generateQrDataUrl } from './payments/index.js';
 import { notify } from './notification.service.js';
-import { deliverEmail } from './email/index.js';
+import { deliverEmail, isPlaceholderAddress } from './email/index.js';
 import { buildInvoiceEmail } from './email/templates.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
@@ -604,6 +604,7 @@ export async function sendInvoiceEmail(id: string): Promise<{ recipients: string
     customPaymentLink({ id: invoice.id, paymentUrl: payable.paymentUrl }) ??
     `${env.APP_URL.replace(/\/$/, '')}/pay/${invoice.id}`;
 
+  const demo = isDemoContext();
   const message = buildInvoiceEmail({
     to: primary,
     cc: cc.length ? cc.join(', ') : undefined,
@@ -615,9 +616,11 @@ export async function sendInvoiceEmail(id: string): Promise<{ recipients: string
     currency: invoice.currency,
     dueDate: invoice.dueDate.toISOString().slice(0, 10),
     payUrl,
+    demo,
   });
 
-  await deliverEmail(message);
+  // The demo portal sends this one email for real (tagged [DEMO], no pay link).
+  await deliverEmail(message, { allowInDemo: true });
 
   // Once it's out the door it's no longer a draft.
   if (invoice.status === InvoiceStatus.DRAFT || invoice.status === InvoiceStatus.PENDING) {
@@ -634,7 +637,8 @@ export async function sendInvoiceEmail(id: string): Promise<{ recipients: string
     );
   }
 
-  const recipients = [primary, ...cc];
+  // In the demo the seed's placeholder @….demo addresses were not emailed.
+  const recipients = [primary, ...cc].filter((e) => !demo || !isPlaceholderAddress(e));
   return { recipients };
 }
 

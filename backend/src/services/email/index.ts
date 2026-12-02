@@ -4,11 +4,36 @@ import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../config/logger.js';
 import { isDemoContext } from '../../config/prisma.js';
 
-/** The demo portal never emails anyone — its sends are logged and dropped. */
+/** The demo portal sends no email except the invoice email (see deliverEmail) — the rest are logged and dropped. */
 function skippedForDemo(msg: EmailMessage): boolean {
   if (!isDemoContext()) return false;
   logger.info({ subject: msg.subject }, '✉️  Demo portal — email not sent');
   return true;
+}
+
+/** The seeded demo customers use made-up `@….demo` addresses that can never be delivered. */
+export const isPlaceholderAddress = (email: string) => /\.demo$/i.test(email.trim());
+
+/**
+ * A send the demo portal is allowed to make (the invoice email) goes only to real
+ * addresses someone typed into the demo customer; the seed's `@….demo`
+ * placeholders are dropped. With none left, the admin is told why instead of
+ * seeing a success that never arrives.
+ */
+function demoRecipientsOnly(msg: EmailMessage): EmailMessage {
+  const real = (value?: string) =>
+    (value ?? '')
+      .split(',')
+      .map((e) => e.trim())
+      .filter((e) => e && !isPlaceholderAddress(e));
+  const [to, ...rest] = [...real(msg.to), ...real(msg.cc)];
+  if (!to) {
+    throw ApiError.badRequest(
+      'This demo customer only has sample @….demo email addresses. Add a real billing or contact email to the demo customer to receive the invoice.'
+    );
+  }
+  logger.info({ subject: msg.subject, to }, '✉️  Demo portal — sending invoice email');
+  return { ...msg, to, cc: rest.length ? rest.join(', ') : undefined };
 }
 
 /**
@@ -371,8 +396,17 @@ export function sendEmail(msg: EmailMessage): void {
  * Refuses outright when the provider cannot deliver, so a misconfiguration
  * surfaces as a visible failure instead of an invoice quietly marked as sent.
  */
-export async function deliverEmail(msg: EmailMessage): Promise<void> {
-  if (skippedForDemo(msg)) return;
+export async function deliverEmail(
+  msg: EmailMessage,
+  opts: { allowInDemo?: boolean } = {}
+): Promise<void> {
+  if (isDemoContext()) {
+    if (!opts.allowInDemo) {
+      skippedForDemo(msg);
+      return;
+    }
+    msg = demoRecipientsOnly(msg);
+  }
   if (undeliverableReason) {
     // ApiError, not a plain Error: the handler echoes an ApiError's message to the
     // caller, while a plain one becomes an opaque "Internal server error" in
