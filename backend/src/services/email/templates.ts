@@ -25,7 +25,7 @@ const LOGO_URL = env.EMAIL_LOGO_URL;
 
 function shell(title: string, body: string, cta?: { label: string; url: string }): string {
   return `
-  <div style="font-family:Inter,Arial,sans-serif;background:#f4f7fb;padding:32px">
+  <div style="font-family:Inter,Arial,sans-serif;background:#ffffff;padding:32px">
     <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e6ebf1;border-radius:14px;overflow:hidden">
       <div style="padding:20px 28px;border-bottom:1px solid #eef2f6">
         <img src="${LOGO_URL}" alt="EG Eloma" width="160" height="46" style="display:block;width:160px;height:auto;border:0;outline:none;text-decoration:none;font-size:20px;font-weight:700;color:#0B223B" />
