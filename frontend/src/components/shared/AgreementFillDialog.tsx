@@ -213,8 +213,8 @@ export function AgreementFillDialog({
       const last = outPages[outPages.length - 1];
       last.drawText(latin1(`Signed By ${who.name} IP - ${who.ip}`), {
         x: 36,
-        y: signer.footerLine === 0 ? 22 : 12,
-        size: 8,
+        y: signer.footerLine === 0 ? 9 : 2,
+        size: 7,
         font,
         color: rgb(0.25, 0.25, 0.25),
       });

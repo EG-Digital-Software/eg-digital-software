@@ -3,7 +3,7 @@
  *   - mode 'fields': place / remove the boxes the client fills in (the web's
  *     AgreementFieldsDialog). With drawing on, a finger drag draws a box; with it
  *     off the page scrolls normally. Each box's × removes it.
- *   - signer.y: the "Signed By" footer line (22 = client's line, 12 = admin's).
+ *   - signer.y: the "Signed By" footer line (9 = client's line, 2 = admin's).
  *
  * Messages in:  {type:'load', pdf, mode:'preview'|'sign'|'fields', fields, signer}
  *               {type:'submit'} · {type:'draw', on, label} · {type:'getFields'}
@@ -266,7 +266,7 @@ export const PDF_ADMIN_HTML = `<!doctype html>
       }
       if(state.signer){
         var lastPage=pages[pages.length-1];
-        lastPage.drawText(latin1('Signed By '+state.signer.name+' IP - '+state.signer.ip),{x:36,y:(state.signer.y||22),size:8,font:font,color:L.rgb(0.25,0.25,0.25)});
+        lastPage.drawText(latin1('Signed By '+state.signer.name+' IP - '+state.signer.ip),{x:36,y:(state.signer.y||9),size:7,font:font,color:L.rgb(0.25,0.25,0.25)});
       }
       var b64=await out.saveAsBase64();
       // Every checkbox counts as answered (left unticked is an answer too).

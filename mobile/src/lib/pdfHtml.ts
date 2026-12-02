@@ -199,7 +199,7 @@ export const PDF_HTML = `<!doctype html>
       }
       if(state.signer){
         var lastPage=pages[pages.length-1];
-        lastPage.drawText(latin1('Signed By '+state.signer.name+' IP - '+state.signer.ip),{x:36,y:22,size:8,font:font,color:L.rgb(0.25,0.25,0.25)});
+        lastPage.drawText(latin1('Signed By '+state.signer.name+' IP - '+state.signer.ip),{x:36,y:9,size:7,font:font,color:L.rgb(0.25,0.25,0.25)});
       }
       var b64=await out.saveAsBase64();
       // Every checkbox counts as answered (left unticked is an answer too).

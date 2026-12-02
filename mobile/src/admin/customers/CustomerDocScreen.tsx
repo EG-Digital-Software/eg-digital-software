@@ -75,7 +75,7 @@ export default function CustomerDocScreen() {
             mode: mode === 'fill' ? 'sign' : mode,
             fields: mode === 'fill' ? fillFields : mode === 'fields' ? doc.fields ?? [] : [],
             // The admin's "Signed By" line sits under the client's.
-            signer: signer ? { ...signer, y: 12 } : null,
+            signer: signer ? { ...signer, y: 2 } : null,
           })
         );
       } catch (e) {
