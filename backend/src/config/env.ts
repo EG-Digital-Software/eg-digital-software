@@ -80,6 +80,8 @@ const schema = z.object({
   MS_GRAPH_CLIENT_SECRET: z.string().optional(),
 
   APP_URL: z.string().default('http://localhost:5173'),
+  /** Absolute URL of the logo in email headers (must be publicly reachable by mail clients). */
+  EMAIL_LOGO_URL: z.string().default('https://teamegdigital.com/eg-eloma-logo.png'),
 
   // Cron jobs (billing, overdue sweep, reminders, token cleanup) write to the
   // database. Local dev shares the production DB, so set this to false locally

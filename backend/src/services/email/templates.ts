@@ -16,10 +16,12 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 /**
- * The EG Eloma logo, served by the web app's public folder. Email clients need an
- * absolute URL; the alt text keeps the brand visible when images are blocked.
+ * The EG Eloma logo. Email clients need an absolute, public URL, so it is a fixed
+ * address on the live site rather than derived from APP_URL (which may point at a
+ * host that does not serve the file). The alt text keeps the brand visible when
+ * images are blocked.
  */
-const LOGO_URL = `${env.APP_URL.replace(/\/$/, '')}/eg-eloma-logo.png`;
+const LOGO_URL = env.EMAIL_LOGO_URL;
 
 function shell(title: string, body: string, cta?: { label: string; url: string }): string {
   return `
