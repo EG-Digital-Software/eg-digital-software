@@ -22,7 +22,7 @@ export interface InvoiceEmailLine {
 export interface InvoiceEmailData {
   to: string;
   cc?: string;
-  /** Sent from the demo portal: banner, [DEMO] subject, no pay button or pay methods. */
+  /** Sent from the demo portal: banner, [DEMO] subject, no pay button or card option. */
   demo?: boolean;
 
   invoiceNumber: string;
@@ -124,7 +124,6 @@ export function buildInvoiceEmail(d: InvoiceEmailData): EmailMessage {
   const cur = d.currency;
   // Footer links and the "log in at …" hint use the fixed public address.
   const appUrl = env.PUBLIC_PORTAL_URL.replace(/\/$/, '');
-  const portalHost = appUrl.replace(/^https?:\/\//, '');
   const badge = statusBadge(d.status, d.dueDate);
   const due = money(d.amountDue, cur);
   const period =
@@ -187,16 +186,16 @@ export function buildInvoiceEmail(d: InvoiceEmailData): EmailMessage {
   // Ways to pay — only the methods switched on in Payment settings.
   const methods: { title: string; body: string }[] = [];
   if (!demo && d.pay.card) methods.push({ title: 'Card online', body: 'Visa, Mastercard or Amex via the secure “View &amp; pay” link.' });
-  if (!demo && d.pay.bank) {
+  if (d.pay.bank) {
     const b = d.pay.bank;
     methods.push({
       title: 'Bank transfer',
-      body: [b.accountName && `Name ${esc(b.accountName)}`, b.bankName && esc(b.bankName), `BSB ${esc(b.bsb)}`, `Acc ${esc(b.accountNumber)}`]
+      body: [b.accountName && `Account name: ${esc(b.accountName)}`, b.bankName && `Bank: ${esc(b.bankName)}`, `BSB: ${esc(b.bsb)}`, `Account no.: ${esc(b.accountNumber)}`]
         .filter(Boolean)
         .join('<br>'),
     });
   }
-  if (!demo && d.pay.upiId) methods.push({ title: 'UPI', body: `UPI ID ${esc(d.pay.upiId)}` });
+  if (d.pay.upiId) methods.push({ title: 'UPI', body: `UPI ID ${esc(d.pay.upiId)}` });
   const width = methods.length ? Math.floor(100 / methods.length) : 100;
   const waysToPay = methods.length
     ? `<tr><td class="px" style="border-top:1px solid #e6ecef;background-color:#fafbfc;padding:24px 32px;${FONT}">
@@ -382,10 +381,6 @@ export function buildInvoiceEmail(d: InvoiceEmailData): EmailMessage {
 
         ${timeline}
 
-        <tr><td class="px" style="border-top:1px solid #e6ecef;background-color:#f2f6fb;padding:18px 32px;${FONT}font-size:12px;line-height:1.6;color:#3d4e57;">
-          <strong style="color:#0d223b;font-size:13px;">Is this email genuine?</strong><br>
-          We’ll only ever send invoices from <strong style="color:#0d223b;">${esc(env.EMAIL_FROM)}</strong>, and we’ll never ask for your password or card details by email. If in doubt, log in at <strong style="color:#0d223b;">${esc(portalHost)}</strong> directly to view and pay.
-        </td></tr>
 
         ${
           helpContact
@@ -431,7 +426,7 @@ export function buildInvoiceEmail(d: InvoiceEmailData): EmailMessage {
     '',
     demo ? '' : `View and pay online: ${d.payUrl}`,
     `Download PDF: ${d.pdfUrl}`,
-    d.pay.bank && !demo ? `Bank transfer: BSB ${d.pay.bank.bsb}, Acc ${d.pay.bank.accountNumber} (ref ${d.paymentReference})` : '',
+    d.pay.bank ? `Bank transfer: BSB ${d.pay.bank.bsb}, Acc ${d.pay.bank.accountNumber} (ref ${d.paymentReference})` : '',
     '',
     helpContact ? `Need help? ${[d.org.phone && `Call ${d.org.phone}`, d.org.helpEmail && `${d.org.phone ? 'email' : 'Email'} ${d.org.helpEmail}`].filter(Boolean).join(' or ')}.` : '',
     '',

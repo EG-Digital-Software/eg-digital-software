@@ -120,6 +120,15 @@ export function runInDemo<T>(fn: () => T): T {
   return dbContext.run({ demo: true, client: demo.client }, fn);
 }
 
+/**
+ * Run `fn` against the live database even from inside a demo-portal request.
+ * Only for reading shared configuration the demo shows as-is (e.g. the payment
+ * details printed on a demo invoice email) — never for writes.
+ */
+export function runInLive<T>(fn: () => T): T {
+  return dbContext.run({ demo: false, client: live.client }, fn);
+}
+
 const current = (): PrismaClient => dbContext.getStore()?.client ?? live.client;
 
 /**

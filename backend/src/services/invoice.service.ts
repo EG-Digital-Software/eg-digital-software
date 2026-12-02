@@ -1,5 +1,5 @@
 import { Prisma, InvoiceStatus } from '@prisma/client';
-import { demoEnabled, isDemoContext, prisma, runInDemo } from '../config/prisma.js';
+import { demoEnabled, isDemoContext, prisma, runInDemo, runInLive } from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
 import type { PageQuery } from '../utils/http.js';
 import { computeInvoiceTotals, computeLine, D, periodFactor, round2, type Money } from '../utils/money.js';
@@ -703,7 +703,9 @@ export async function sendInvoiceEmail(id: string): Promise<{ recipients: string
     `${env.APP_URL.replace(/\/$/, '')}/pay/${invoice.id}`;
 
   const demo = isDemoContext();
-  const [org, pay] = await Promise.all([getOrganisationSettings(), getPublicPaymentSettings()]);
+  // Company and payment details come from the live settings, so a demo-portal
+  // email shows exactly what clients see (read only — nothing is written).
+  const [org, pay] = await runInLive(() => Promise.all([getOrganisationSettings(), getPublicPaymentSettings()]));
   const message = buildInvoiceEmail({
     to: primary,
     cc: cc.length ? cc.join(', ') : undefined,
