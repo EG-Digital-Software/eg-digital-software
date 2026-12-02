@@ -15,12 +15,18 @@ const ROLE_LABEL: Record<string, string> = {
   EMPLOYEE: 'Employee',
 };
 
+/**
+ * The EG Eloma logo, served by the web app's public folder. Email clients need an
+ * absolute URL; the alt text keeps the brand visible when images are blocked.
+ */
+const LOGO_URL = `${env.APP_URL.replace(/\/$/, '')}/eg-eloma-logo.png`;
+
 function shell(title: string, body: string, cta?: { label: string; url: string }): string {
   return `
   <div style="font-family:Inter,Arial,sans-serif;background:#f4f7fb;padding:32px">
     <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e6ebf1;border-radius:14px;overflow:hidden">
-      <div style="padding:24px 28px;border-bottom:1px solid #eef2f6">
-        <span style="font-size:20px;font-weight:700;color:#0B223B">eg <span style="color:#34B98C">digital</span></span>
+      <div style="padding:20px 28px;border-bottom:1px solid #eef2f6">
+        <img src="${LOGO_URL}" alt="EG Eloma" width="160" height="46" style="display:block;width:160px;height:auto;border:0;outline:none;text-decoration:none;font-size:20px;font-weight:700;color:#0B223B" />
       </div>
       <div style="padding:28px">
         <h1 style="margin:0 0 12px;font-size:20px;color:#0B223B">${title}</h1>
