@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { errorMessage } from '../../../api/client';
@@ -102,7 +102,10 @@ export function AddressFields({
       }
       let pos: Location.LocationObject;
       try {
-        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        // Android has approximate (coarse) location only — Play's Minimum Scope Location policy.
+        pos = await Location.getCurrentPositionAsync({
+          accuracy: Platform.OS === 'android' ? Location.Accuracy.Balanced : Location.Accuracy.High,
+        });
       } catch {
         Alert.alert('Could not get your location', 'Enter the address manually.');
         return;
