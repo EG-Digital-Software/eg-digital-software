@@ -135,7 +135,9 @@ export default function App() {
                 {/* Assigned Customers tab removed — old links land on Tasks. */}
                 <Route path="customers" element={<Navigate to="/employee/tasks" replace />} />
                 <Route path="vault" element={<TeamVaultPage />} />
-                <Route path="uploads" element={<TeamUploadsPage />} />
+                <Route path="downloads" element={<TeamUploadsPage />} />
+                {/* Team tab was "Upload" — old links land on Download. */}
+                <Route path="uploads" element={<Navigate to="/employee/downloads" replace />} />
                 <Route path="account" element={<AccountPage />} />
               </Route>
             </Route>

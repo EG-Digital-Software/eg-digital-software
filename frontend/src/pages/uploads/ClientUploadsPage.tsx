@@ -58,6 +58,8 @@ function FileIcon({ file }: { file: ClientUploadFile }) {
 
 export function ClientUploadsPage({ portal }: { portal: Portal }) {
   const isAdmin = useAuth((s) => s.user?.role) === 'SUPER_ADMIN';
+  // Team portal is download-only: only admins upload (and delete).
+  const canUpload = portal === 'admin';
   const qc = useQueryClient();
   const [customerId, setCustomerId] = useState('');
   const [search, setSearch] = useState('');
@@ -87,7 +89,7 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
 
   async function startUpload(list: FileList | File[] | null) {
     const files = Array.from(list ?? []);
-    if (!customerId || files.length === 0) return;
+    if (!canUpload || !customerId || files.length === 0) return;
     const target = customerId;
     const items = files.map((f, i) => ({ key: `${Date.now()}-${i}-${f.name}`, name: f.name, size: f.size, percent: 0 }));
     setQueue((qs) => [...items, ...qs.filter((q) => q.percent < 100 || q.error)]);
@@ -129,8 +131,12 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
     <div className="ec-page">
       <PageHeader
         eyebrow={portal === 'admin' ? 'EG ELOMA · ADMIN' : 'EG ELOMA · TEAM'}
-        title="Upload"
-        description="Choose a client, then upload images, documents, videos or any other file — no size limit. These files are visible only to admins and the team, never to the client."
+        title={canUpload ? 'Upload' : 'Download'}
+        description={
+          canUpload
+            ? 'Choose a client, then upload images, documents, videos or any other file — no size limit. These files are visible only to admins and the team, never to the client.'
+            : 'Choose a client to open or download the files the admin has uploaded for them.'
+        }
       />
 
       <section className="glass up" style={{ padding: 20, display: 'grid', gap: 12 }}>
@@ -184,50 +190,52 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
 
       {customerId && (
         <>
-          <section
-            className="glass up"
-            style={{
-              padding: 28,
-              textAlign: 'center',
-              border: `2px dashed ${dragging ? 'var(--accent, #2563eb)' : 'var(--line, #d0d5dd)'}`,
-              cursor: 'pointer',
-            }}
-            onClick={() => inputRef.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragging(false);
-              void startUpload(e.dataTransfer.files);
-            }}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
-            aria-label={`Upload files for ${selected?.name ?? 'this client'}`}
-          >
-            <UploadCloud className="mx-auto h-8 w-8" style={{ opacity: 0.7 }} />
-            <p style={{ margin: '10px 0 4px', fontWeight: 600 }}>
-              Drop files here or <span className="linkbtn">browse</span>
-            </p>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-              Uploading to <b>{selected?.name}</b> ({selected?.clientId}) · any file type, any size
-            </p>
-            <input
-              ref={inputRef}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                void startUpload(e.target.files);
-                e.target.value = '';
+          {canUpload && (
+            <section
+              className="glass up"
+              style={{
+                padding: 28,
+                textAlign: 'center',
+                border: `2px dashed ${dragging ? 'var(--accent, #2563eb)' : 'var(--line, #d0d5dd)'}`,
+                cursor: 'pointer',
               }}
-            />
-          </section>
+              onClick={() => inputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                void startUpload(e.dataTransfer.files);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
+              aria-label={`Upload files for ${selected?.name ?? 'this client'}`}
+            >
+              <UploadCloud className="mx-auto h-8 w-8" style={{ opacity: 0.7 }} />
+              <p style={{ margin: '10px 0 4px', fontWeight: 600 }}>
+                Drop files here or <span className="linkbtn">browse</span>
+              </p>
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                Uploading to <b>{selected?.name}</b> ({selected?.clientId}) · any file type, any size
+              </p>
+              <input
+                ref={inputRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  void startUpload(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </section>
+          )}
 
-          {queue.length > 0 && (
+          {canUpload && queue.length > 0 && (
             <section className="glass up" style={{ padding: 16, display: 'grid', gap: 10 }}>
               {queue.map((q) => (
                 <div key={q.key} style={{ display: 'grid', gap: 4 }}>
@@ -271,7 +279,7 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
             ) : filesQ.isError ? (
               <ErrorState onRetry={() => filesQ.refetch()} />
             ) : files.length === 0 ? (
-              <EmptyState icon={<ImageIcon />} title="No files yet" description="Files you upload for this client will show here." />
+              <EmptyState icon={<ImageIcon />} title="No files yet" description={canUpload ? 'Files you upload for this client will show here.' : 'No files have been uploaded for this client yet.'} />
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
                 {files.map((f) => (

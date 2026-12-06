@@ -11,7 +11,8 @@ import * as uploads from '../services/clientUpload.service.js';
 
 /**
  * Upload tab — Admin and Team portals only (clients never reach this API).
- * Pick a client, upload any file of any size. Only admins can delete.
+ * Pick a client, upload any file of any size. Only admins can upload or
+ * delete; the Team portal is download-only.
  */
 const router = Router();
 router.use(authenticate, authorize(Role.SUPER_ADMIN, Role.EMPLOYEE));
@@ -25,6 +26,8 @@ async function actorOf(req: Request): Promise<uploads.UploadActor> {
   if (!acc || !acc.isActive) throw ApiError.unauthorized();
   return { id: sub, type: role, name: `${acc.firstName ?? ''} ${acc.lastName ?? ''}`.trim() || email };
 }
+
+const adminOnly = authorize(Role.SUPER_ADMIN);
 
 const customerParam = z.object({ customerId: z.string().uuid() });
 const fileParams = customerParam.extend({ fileId: z.string().uuid() });
@@ -49,12 +52,14 @@ router.get(
 
 router.post(
   '/:customerId/upload-url',
+  adminOnly,
   validate({ params: customerParam, body: uploadUrlBody }),
   asyncHandler(async (req, res) => ok(res, await uploads.createUploadUrl(req.params.customerId, req.body.fileName)))
 );
 
 router.post(
   '/:customerId/files',
+  adminOnly,
   validate({ params: customerParam }),
   upload.single('file'),
   asyncHandler(async (req, res) => {
