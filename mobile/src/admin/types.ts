@@ -20,6 +20,7 @@ import type React from 'react';
  *   Notifications    —                                 — shared
  *   CustomerPicker   —                                 — shared ("View as client")
  *   Team, ProductsHome, Vault, Feedback, Report       — More screen entries
+ *   Uploads, UploadFiles { customerId, name, clientId } — uploads (staff-only client files)
  *   CompanyReport    { view: 'mkt' | 'azure' }        — company (Marketing / Cloud)
  *   Settings, AccountSettings { tab? }                — settings
  */

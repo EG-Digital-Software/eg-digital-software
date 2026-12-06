@@ -22,6 +22,7 @@ export default function AdminMenu({ go, onClose }: { go: (name: string, params?:
         { icon: 'people-outline', title: 'Team', sub: 'Members, roles and access', go: () => nav.navigate('Team') },
         { icon: 'cube-outline', title: 'Products', sub: 'Catalogue, pricing and bulk upload', go: () => nav.navigate('ProductsHome') },
         { icon: 'lock-closed-outline', title: 'Vault', sub: 'Saved passwords and logins', go: () => nav.navigate('Vault') },
+        { icon: 'cloud-upload-outline', title: 'Upload', sub: 'Upload photos, videos and files to a client', go: () => nav.navigate('Uploads') },
         { icon: 'chatbubble-ellipses-outline', title: 'Feedback', sub: 'Client reviews and testimonials', go: () => nav.navigate('Feedback') },
         { icon: 'card-outline', title: 'Payments', sub: 'Transactions and payment status', go: () => nav.navigate('Payments') },
         { icon: 'checkmark-done-outline', title: 'Approvals', sub: 'Registrations and time sheet requests', go: () => nav.navigate('Approvals') },

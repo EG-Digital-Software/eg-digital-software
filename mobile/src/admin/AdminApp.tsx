@@ -17,6 +17,7 @@ import * as vault from './vault';
 import * as feedback from './feedback';
 import * as company from './company';
 import * as settings from './settings';
+import * as uploads from './uploads';
 import AdminMenu from './more/AdminMenu';
 import AdminProfileScreen from './more/AdminProfileScreen';
 
@@ -77,4 +78,5 @@ export const adminRootScreens: AdminRoute[] = [
   ...feedback.routes,
   ...company.routes,
   ...settings.routes,
+  ...uploads.routes,
 ];
