@@ -32,7 +32,7 @@ import { useTask, useSetTask, useRefetchTask } from '../lib/queries';
 import { markSeen } from '../lib/seen';
 import { mentionToken, parseMessage, stripMentions } from '../lib/mentions';
 import { formatDay, formatSize, formatTime, isImage, sameDay } from '../lib/format';
-import { fileUrl, type PickedFile } from '../api/tasks';
+import { fileUrl, imageUrl, type PickedFile } from '../api/tasks';
 import { useFileViewer } from '../lib/fileViewer';
 import { errorMessage } from '../api/client';
 import { colors, fonts, page } from '../theme';
@@ -556,7 +556,7 @@ function MessageBubble({
             const url = fileUrl(f.url);
             return isImage(f.contentType, f.fileName) ? (
               <Pressable key={f.id} onPress={() => openAttachment(fi)} onLongPress={onLongPress}>
-                <Image source={{ uri: url }} style={styles.image} resizeMode="cover" />
+                <Image source={{ uri: imageUrl(f.url) }} style={styles.image} resizeMode="cover" />
               </Pressable>
             ) : (
               <Pressable key={f.id} onPress={() => openAttachment(fi)} onLongPress={onLongPress} style={[styles.fileChip, mine && styles.fileChipMine]}>

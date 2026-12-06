@@ -19,6 +19,7 @@ import { WebView as RNWebView, type WebViewMessageEvent } from 'react-native-web
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { toBase64 } from '../admin/customers/download';
+import { imageUrl } from '../api/tasks';
 
 const WebView = RNWebView as unknown as React.ComponentType<any>;
 type WebViewHandle = { postMessage: (data: string) => void };
@@ -313,7 +314,7 @@ function ImagePage({ file, active, onZoom }: { file: ViewerFile; active: boolean
       {...responder.panHandlers}
     >
       <Animated.Image
-        source={{ uri: file.url }}
+        source={{ uri: imageUrl(file.url) }}
         style={{ flex: 1, transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}
         resizeMode="contain"
         onLoad={() => setState('ok')}

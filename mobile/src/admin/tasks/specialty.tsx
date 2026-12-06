@@ -3,7 +3,7 @@ import { Alert, Image, Linking, Pressable, View } from 'react-native';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage } from '../../api/client';
-import { fileUrl } from '../../api/tasks';
+import { fileUrl, imageUrl } from '../../api/tasks';
 import type { AdminTask, ContentCalendar, ContentPost, ContentPostInput, ReportKind } from '../../api/admin/tasks';
 import { formatStamp } from '../../lib/format';
 import { Btn, Card, EmptyCard, ErrorBox, KV, Loading, Muted, Pill, Sheet, T, Toggle, type PillKind } from '../../ui';
@@ -126,7 +126,7 @@ export function ContentPanel({ clientId, task }: { clientId: string; task: Admin
             <Card key={p.id} style={{ padding: 14, marginTop: 12 }}>
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 {p.media?.url ? (
-                  <Image source={{ uri: fileUrl(p.media.url) }} style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: colors.soft }} />
+                  <Image source={{ uri: imageUrl(p.media.url) }} style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: colors.soft }} />
                 ) : (
                   <View style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
                     <Ionicons name="image-outline" size={22} color={colors.faint} />

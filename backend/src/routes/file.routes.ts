@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { storage } from '../services/storage/index.js';
+import { heicToJpeg } from '../services/heicPreview.service.js';
 import { asyncHandler } from '../utils/http.js';
 
 const router = Router();
@@ -36,6 +37,45 @@ router.get(
     if (!target) return res.status(404).json({ success: false, message: 'File not found' });
     res.setHeader('Cache-Control', 'no-store');
     return res.redirect(302, target);
+  })
+);
+
+const heicQuerySchema = z.object({ url: z.string().min(1).max(2048) });
+
+const heicLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
+ * A stored HEIC/HEIF photo as a JPEG, for screens that can't draw HEIC (the
+ * Android app). Public like the files themselves; only HEIC files in our own
+ * storage are accepted. Stored files never change, so the result is cached.
+ */
+router.get(
+  '/heic-preview',
+  heicLimiter,
+  asyncHandler(async (req, res) => {
+    const parsed = heicQuerySchema.safeParse(req.query);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Invalid file link' });
+    const url = parsed.data.url;
+    const key = storage.keyOf(url);
+    const ours = key !== url || url.startsWith('/uploads/');
+    if (!ours || !key || key.split('/').includes('..') || !/\.(heic|heif)$/i.test(key)) {
+      return res.status(400).json({ success: false, message: 'Not a stored HEIC file' });
+    }
+    let jpeg: Buffer | null;
+    try {
+      jpeg = await heicToJpeg(key, () => storage.read(url));
+    } catch {
+      return res.status(422).json({ success: false, message: 'Could not convert this photo' });
+    }
+    if (!jpeg) return res.status(404).json({ success: false, message: 'File not found' });
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.send(jpeg);
   })
 );
 

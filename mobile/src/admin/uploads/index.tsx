@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bar, Btn, Card, EmptyCard, ErrorBox, Eyebrow, Loading, Muted, Pill, Screen, SearchField, T } from '../../ui';
 import { colors } from '../../theme';
 import { errorMessage } from '../../api/client';
-import { fileUrl, type PickedFile } from '../../api/tasks';
+import { fileUrl, imageUrl, type PickedFile } from '../../api/tasks';
 import { uploadKeys, uploadsApi, type ClientUploadFile } from '../../api/admin/uploads';
 import { pickFiles } from '../tasks/common';
 import { fileKind, useFileViewer } from '../../lib/fileViewer';
@@ -75,7 +75,7 @@ type QueueItem = { key: string; name: string; size: number; percent: number; err
 function Thumb({ file }: { file: ClientUploadFile }) {
   const kind = fileKind({ url: file.url, name: file.fileName, contentType: file.contentType });
   if (kind === 'image') {
-    return <Image source={{ uri: fileUrl(file.url) }} style={{ width: 46, height: 46, borderRadius: 10, backgroundColor: colors.line }} />;
+    return <Image source={{ uri: imageUrl(file.url) }} style={{ width: 46, height: 46, borderRadius: 10, backgroundColor: colors.line }} />;
   }
   const icon = kind === 'video' ? 'film-outline' : kind === 'pdf' ? 'document-text-outline' : kind === 'audio' ? 'musical-notes-outline' : 'document-outline';
   return (

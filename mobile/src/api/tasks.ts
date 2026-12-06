@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { API_URL } from '../config';
 import { File, FileMode, UploadType } from 'expo-file-system';
 import { api, request, getSession } from './client';
@@ -272,6 +273,19 @@ export const adminTaskBase = (clientId: string) => `/customers/${encodeURICompon
 export function fileUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   return `${API_URL.replace(/\/api\/?$/, '')}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+/**
+ * URL for showing a stored file as an image. Android can't draw iPhone
+ * HEIC/HEIF photos, so there those come as a JPEG from the API; everything
+ * else (and every file on iOS) is the file itself.
+ */
+export function imageUrl(url: string): string {
+  // Only stored files (http/relative) — a photo still on the phone is left alone.
+  if (Platform.OS === 'android' && !/^(file|content|data|blob):/i.test(url) && /\.(heic|heif)(\?|#|$)/i.test(url)) {
+    return `${API_URL.replace(/\/$/, '')}/files/heic-preview?url=${encodeURIComponent(url)}`;
+  }
+  return fileUrl(url);
 }
 
 export const currentUserId = () => getSession()?.user.id;

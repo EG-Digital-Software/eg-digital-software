@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Image, Pressable, View } from 'react-native';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError, errorMessage } from '../../api/client';
-import { fileUrl, type PickedFile } from '../../api/tasks';
+import { fileUrl, imageUrl, type PickedFile } from '../../api/tasks';
 import type { AccessPointData, AdminTask } from '../../api/admin/tasks';
 import type { TaskApproval, TaskAttachment } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
@@ -32,7 +32,7 @@ function FileRow({ f, all, first, sub, onDelete, onRename }: { f: TaskAttachment
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: colors.line }}>
       <Pressable onPress={() => openFiles(all ?? [f], f)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
         {isImage(f.contentType, f.fileName) ? (
-          <Image source={{ uri: fileUrl(f.url) }} style={{ width: 40, height: 40, borderRadius: 8, backgroundColor: colors.soft }} />
+          <Image source={{ uri: imageUrl(f.url) }} style={{ width: 40, height: 40, borderRadius: 8, backgroundColor: colors.soft }} />
         ) : (
           <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={(f.contentType ?? '').startsWith('video/') ? 'videocam-outline' : 'document-outline'} size={18} color={colors.green} />
@@ -323,7 +323,7 @@ export function ApprovalsPanel({ clientId, task }: { clientId: string; task: Adm
             {(a.attachments ?? []).map((f) =>
               isImage(f.contentType, f.fileName) ? (
                 <Pressable key={f.id} onPress={() => openFiles(a.attachments ?? [], f)}>
-                  <Image source={{ uri: fileUrl(f.url) }} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.soft }} />
+                  <Image source={{ uri: imageUrl(f.url) }} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.soft }} />
                 </Pressable>
               ) : (
                 <Pressable key={f.id} onPress={() => openFiles(a.attachments ?? [], f)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 34, borderRadius: 8, borderWidth: 1, borderColor: colors.line, maxWidth: '100%' }}>
