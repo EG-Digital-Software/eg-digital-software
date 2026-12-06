@@ -50,8 +50,10 @@ function useVersion() {
 
 export type ActivityMeta = { sig: string; lastActor: string | null; lastTs: string };
 
-export function activityMeta(t: ActivityTask): ActivityMeta {
-  const events: { ts: string; actor: string | null }[] = [];
+type ActivityEvent = { ts: string; actor: string | null };
+
+function eventsOf(t: ActivityTask): ActivityEvent[] {
+  const events: ActivityEvent[] = [];
   if (t.createdAt) events.push({ ts: t.createdAt, actor: t.createdById ?? null });
   for (const c of t.comments ?? []) events.push({ ts: c.createdAt, actor: c.authorId });
   for (const n of t.notes ?? []) events.push({ ts: n.createdAt, actor: n.authorId });
@@ -60,6 +62,11 @@ export function activityMeta(t: ActivityTask): ActivityMeta {
     events.push({ ts: ap.createdAt, actor: ap.requestedById ?? null });
     if (ap.decidedAt) events.push({ ts: ap.decidedAt, actor: ap.decidedById ?? null });
   }
+  return events;
+}
+
+export function activityMeta(t: ActivityTask): ActivityMeta {
+  const events = eventsOf(t);
   let last = events[0];
   for (const e of events) if (e.ts > (last?.ts ?? '')) last = e;
   const sig = `${events.length}:${last?.ts ?? ''}:${(t.approvals ?? []).map((a) => a.status).join(',')}`;
@@ -67,6 +74,19 @@ export function activityMeta(t: ActivityTask): ActivityMeta {
 }
 
 const isUnseen = (id: string, m: ActivityMeta, seen: SeenMap | undefined, meId: string | undefined) => m.lastActor !== meId && seen?.[id] !== m.sig;
+
+/**
+ * How many things others did on a task since the admin last opened it (messages,
+ * notes, files, approvals…) — the number shown on its badge. At least 1 while it
+ * has unseen activity (e.g. only an approval status changed).
+ */
+function unseenCount(t: ActivityTask, seen: SeenMap | undefined, meId: string | undefined): number {
+  const m = activityMeta(t);
+  if (!isUnseen(t.id, m, seen, meId)) return 0;
+  const since = newSinceFromSig(seen?.[t.id]).ts;
+  const n = eventsOf(t).filter((e) => e.ts > since && e.actor !== meId).length;
+  return Math.max(1, n);
+}
 
 export type NewSince = { ts: string; statuses: string | null };
 
@@ -95,6 +115,8 @@ export function useBoardSeen(clientId: string) {
     ready,
     /** Activity on this task the admin hasn't opened (and didn't make). */
     isUpdated: (t: ActivityTask) => ready && isUnseen(t.id, activityMeta(t), seen, meId),
+    /** How many new things others did on this task since it was last opened (0 = none). */
+    newCount: (t: ActivityTask) => (ready ? unseenCount(t, seen, meId) : 0),
     /** Where its unseen activity starts (null when there is none). */
     newSince: (t: ActivityTask): NewSince | null => (ready && isUnseen(t.id, activityMeta(t), seen, meId) ? newSinceFromSig(seen?.[t.id]) : null),
     /** Record the task's current activity as seen. */
@@ -111,7 +133,7 @@ export function useBoardSeen(clientId: string) {
 
 // ─── All customers (picker dots) ─────────────────────────
 
-/** Which customers have task activity this admin hasn't opened. */
+/** Which customers have task activity this admin hasn't opened, with counts. */
 export function useAdminTaskActivity() {
   const meId = useAuth().user?.id;
   const version = useVersion();
@@ -120,19 +142,29 @@ export function useAdminTaskActivity() {
   useEffect(() => {
     if (meId) clientIds.forEach((c) => void ensureLoaded(meId, c));
   }, [meId, clientIds]);
+  /** clientId → number of its tasks with unseen activity. */
   const companies = useMemo(() => {
-    const out = new Set<string>();
+    const out = new Map<string, number>();
     if (!meId) return out;
     for (const t of q.data ?? []) {
       const seen = maps[storageKey(meId, t.clientId)];
       if (!seen) continue;
-      if (isUnseen(t.id, activityMeta(t), seen, meId)) out.add(t.clientId);
+      if (isUnseen(t.id, activityMeta(t), seen, meId)) out.set(t.clientId, (out.get(t.clientId) ?? 0) + 1);
     }
     return out;
     // `version` re-reads the seen maps when they change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.data, meId, version]);
-  return { any: companies.size > 0, companyHasNew: (clientId: string) => companies.has(clientId) };
+  let total = 0;
+  companies.forEach((n) => (total += n));
+  return {
+    any: total > 0,
+    /** Tasks with unseen activity across every customer. */
+    total,
+    companyHasNew: (clientId: string) => companies.has(clientId),
+    /** Tasks with unseen activity for one customer. */
+    companyCount: (clientId: string) => companies.get(clientId) ?? 0,
+  };
 }
 
 // ─── What's new ───────────────────────────────────────────

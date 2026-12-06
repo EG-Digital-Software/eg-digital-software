@@ -6,7 +6,7 @@ import { useBoard } from '../lib/queries';
 import { unreadCount, useSeenVersion } from '../lib/seen';
 import { errorMessage } from '../api/client';
 import { PROGRESS_PILL, fmtDate, isActiveTask, teamName } from '../lib/portal';
-import { Avatar, Card, Chips, EmptyCard, ErrorBox, Loading, Muted, Pill, Screen, SearchField, T } from '../ui';
+import { Avatar, Card, Chips, CountBadge, EmptyCard, ErrorBox, Loading, Muted, Pill, Screen, SearchField, T } from '../ui';
 import { colors } from '../theme';
 import { initials } from '../lib/format';
 
@@ -80,7 +80,7 @@ export default function TasksScreen() {
               <Card key={t.id} onPress={() => nav.navigate('Task', { taskId: t.id })} style={{ paddingHorizontal: 16, paddingVertical: 14 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    {unreadOf(t.id) > 0 ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.red }} /> : null}
+                    <CountBadge count={unreadOf(t.id)} label={`${unreadOf(t.id)} unread messages`} />
                     <T mono size={12} color={colors.muted}>
                       {t.taskNumber}
                     </T>

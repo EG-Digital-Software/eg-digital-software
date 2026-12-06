@@ -7,7 +7,7 @@ import { listCustomers } from '../../api/portal';
 import { errorMessage } from '../../api/client';
 import type { CustomerSummary } from '../../api/types';
 import { TaskScope } from '../../context/ScopeContext';
-import { Avatar, Card, EmptyCard, ErrorBox, Loading, Muted, Screen, SearchField, Sheet, T } from '../../ui';
+import { Avatar, Card, CountBadge, EmptyCard, ErrorBox, Loading, Muted, Screen, SearchField, Sheet, T } from '../../ui';
 import { colors } from '../../theme';
 import type { AdminRoute } from '../types';
 import AdminTaskBoardScreen, { BoardBody } from './BoardScreen';
@@ -62,7 +62,7 @@ export function Home() {
             {picked?.companyName ?? 'Choose a customer'}
           </T>
         </View>
-        {activity.any ? <View accessibilityLabel="Customers with new activity" style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors.red }} /> : null}
+        <CountBadge count={activity.total} label={`${activity.total} tasks with new activity`} />
         <T w="s" size={13} color={colors.green}>
           Change
         </T>
@@ -82,20 +82,20 @@ export function Home() {
           <Muted size={14} style={{ marginBottom: 12 }}>
             Plan and track work for each customer.
           </Muted>
-          <CustomerList onPick={choose} hasNew={activity.companyHasNew} />
+          <CustomerList onPick={choose} countOf={activity.companyCount} />
         </Screen>
       )}
       <Sheet open={pickerOpen} onClose={() => setPickerOpen(false)}>
         <T w="s" size={17} style={{ marginBottom: 10 }}>
           Choose a customer
         </T>
-        <CustomerList onPick={choose} selected={picked?.clientId} hasNew={activity.companyHasNew} />
+        <CustomerList onPick={choose} selected={picked?.clientId} countOf={activity.companyCount} />
       </Sheet>
     </>
   );
 }
 
-function CustomerList({ onPick, selected, hasNew }: { onPick: (c: CustomerSummary) => void; selected?: string; hasNew: (clientId: string) => boolean }) {
+function CustomerList({ onPick, selected, countOf }: { onPick: (c: CustomerSummary) => void; selected?: string; countOf: (clientId: string) => number }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
@@ -117,12 +117,12 @@ function CustomerList({ onPick, selected, hasNew }: { onPick: (c: CustomerSummar
         ) : (
           (list.data ?? []).map((c) => {
             const on = c.clientId === selected;
-            const fresh = hasNew(c.clientId);
+            const fresh = countOf(c.clientId);
             return (
               <Card
                 key={c.clientId}
                 onPress={() => onPick(c)}
-                style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }, on && { borderColor: colors.green2, backgroundColor: colors.greenTint }, !on && fresh && { backgroundColor: '#FFF1F2', borderColor: '#FECDD3' }]}
+                style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }, on && { borderColor: colors.green2, backgroundColor: colors.greenTint }, !on && !!fresh && { backgroundColor: '#FFF1F2', borderColor: '#FECDD3' }]}
               >
                 <Avatar name={nameOf(c)} size={36} radius={10} />
                 <View style={{ flex: 1 }}>
@@ -133,7 +133,7 @@ function CustomerList({ onPick, selected, hasNew }: { onPick: (c: CustomerSummar
                     {c.clientId}
                   </T>
                 </View>
-                {fresh && !on ? <View accessibilityLabel="New activity" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.red }} /> : null}
+                {!on ? <CountBadge count={fresh} label={`${fresh} tasks with new activity`} /> : null}
                 {on ? <Ionicons name="checkmark-circle" size={20} color={colors.green} /> : <Ionicons name="chevron-forward" size={18} color={colors.faint} />}
               </Card>
             );

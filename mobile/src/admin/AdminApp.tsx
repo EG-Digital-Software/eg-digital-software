@@ -20,6 +20,10 @@ import * as settings from './settings';
 import * as uploads from './uploads';
 import AdminMenu from './more/AdminMenu';
 import AdminProfileScreen from './more/AdminProfileScreen';
+import { useAdminTaskActivity } from './tasks/activity';
+import { useAppIconBadge } from '../lib/appBadge';
+import { useNotificationCount } from '../lib/portal';
+import { colors } from '../theme';
 
 const Tab = createBottomTabNavigator();
 
@@ -33,13 +37,18 @@ const TABS: TabMeta = {
 /** Two tabs each side of the EG Eloma logo; the logo opens the full admin menu. */
 function AdminNavBar(props: BottomTabBarProps) {
   const [menu, setMenu] = useState(false);
+  // Tasks tab: how many tasks have activity this admin hasn't opened.
+  const activity = useAdminTaskActivity();
+  const badges: Record<string, [number, string]> = { Tasks: [activity.total, colors.red] };
+  // Home-screen app icon: unread notifications + tasks with new activity.
+  useAppIconBadge(useNotificationCount() + activity.total);
   const go = (name: string, params?: object) => {
     setMenu(false);
     props.navigation.navigate(name, params);
   };
   return (
     <>
-      <TabBar {...props} tabs={TABS} center={{ onPress: () => setMenu(true), open: menu }} />
+      <TabBar {...props} tabs={TABS} badges={badges} center={{ onPress: () => setMenu(true), open: menu }} />
       <Sheet open={menu} onClose={() => setMenu(false)}>
         <AdminMenu go={go} onClose={() => setMenu(false)} />
       </Sheet>

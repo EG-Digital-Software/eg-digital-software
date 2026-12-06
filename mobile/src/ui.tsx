@@ -29,6 +29,8 @@ import { colors, fonts, avatarFills, GUTTER, page } from './theme';
 import { useAuth } from './context/AuthContext';
 import { initials } from './lib/format';
 
+import { useNotificationCount } from './lib/portal';
+
 export type IconName = keyof typeof Ionicons.glyphMap;
 
 // ─── Keyboard ─────────────────────────────────────────────
@@ -428,6 +430,21 @@ export function Toggle({ value, onChange, disabled }: { value: boolean; onChange
   );
 }
 
+/**
+ * Red count bubble (WhatsApp-style) — the app's only "new" indicator; shows
+ * 99+ past 99 and nothing at 0. Position it with `style` (e.g. absolute on an icon).
+ */
+export function CountBadge({ count, style, label }: { count: number; style?: StyleProp<ViewStyle>; label?: string }) {
+  if (!count || count < 1) return null;
+  return (
+    <View accessibilityLabel={label ?? `${count} new`} style={[s.count, style]}>
+      <T w="b" size={10.5} color="#fff">
+        {count > 99 ? '99+' : count}
+      </T>
+    </View>
+  );
+}
+
 export function EmptyCard({ icon, title, body, style }: { icon: IconName; title: string; body?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Card style={[{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 16 }, style]}>
@@ -539,6 +556,7 @@ export function AppBar({ title, back }: { title: string; back?: boolean }) {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const unread = useNotificationCount();
   const me = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email : '';
   return (
     <View style={{ paddingTop: insets.top, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: colors.line, zIndex: 5 }}>
@@ -553,8 +571,9 @@ export function AppBar({ title, back }: { title: string; back?: boolean }) {
         <T w="s" size={20} style={{ flex: 1 }} numberOfLines={1}>
           {title}
         </T>
-        <Pressable style={s.ibtn} onPress={() => nav.navigate('Notifications')} accessibilityLabel="Notifications">
+        <Pressable style={s.ibtn} onPress={() => nav.navigate('Notifications')} accessibilityLabel={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
           <Ionicons name="notifications-outline" size={22} color={colors.fg} />
+          <CountBadge count={unread} style={{ position: 'absolute', top: 4, right: 2 }} />
         </Pressable>
         <Pressable
           onPress={() => nav.navigate('Profile')}
@@ -766,6 +785,17 @@ export const s = StyleSheet.create({
   },
   abar: { height: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 8 },
   ibtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  count: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    backgroundColor: colors.red,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

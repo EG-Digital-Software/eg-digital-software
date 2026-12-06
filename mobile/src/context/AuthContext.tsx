@@ -21,6 +21,7 @@ import type { Role, User } from '../api/types';
 import { API_URL } from '../config';
 import { loadSeen } from '../lib/seen';
 import { unregisterPush } from '../lib/push';
+import { clearAppIconBadge } from '../lib/appBadge';
 
 /** The app is the client portal; admins reach it from the hidden admin sign-in. */
 export type Portal = 'CLIENT' | 'SUPER_ADMIN';
@@ -293,6 +294,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async () => {
     // Stop phone notifications for this account first (needs the session).
     await unregisterPush();
+    // No count on the app icon once signed out.
+    clearAppIconBadge();
     // A refresh still running would rotate the token we're about to keep or revoke.
     await refreshSettled();
     const s = getSession();

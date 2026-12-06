@@ -14,7 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from './context/AuthContext';
 import { useBoard } from './lib/queries';
 import { unreadCount, useSeenVersion } from './lib/seen';
-import { needsSignature, useProfile } from './lib/portal';
+import { needsSignature, useNotificationCount, useProfile } from './lib/portal';
+import { useAppIconBadge } from './lib/appBadge';
 import { Bird, Sheet, T, useKeyboardVisible, type IconName } from './ui';
 import { colors } from './theme';
 
@@ -63,6 +64,9 @@ function NavBar(props: BottomTabBarProps) {
   const unreadTasks = tasks.filter((t) => unreadCount(t, user?.id) > 0).length;
   const unreadMsgs = tasks.reduce((n, t) => n + unreadCount(t, user?.id), 0);
   const toSign = (profile.data?.documents ?? []).filter(needsSignature).length;
+  // Home-screen app icon: unread notifications + unread chat messages.
+  const unreadNotes = useNotificationCount();
+  useAppIconBadge(unreadNotes + unreadMsgs);
   const badges: Record<string, [number, string]> = {
     Tasks: [unreadTasks, colors.red],
     Chats: [unreadMsgs, colors.red],

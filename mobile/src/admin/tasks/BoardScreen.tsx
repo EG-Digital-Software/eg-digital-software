@@ -9,7 +9,7 @@ import { TaskScope } from '../../context/ScopeContext';
 import { initials } from '../../lib/format';
 import { fmtDate } from '../../lib/portal';
 import { useBoard } from '../../lib/queries';
-import { Avatar, Btn, Card, Chips, EmptyCard, ErrorBox, Loading, Muted, Pill, Screen, SearchField, Sheet, SheetOption, T } from '../../ui';
+import { Avatar, Btn, Card, Chips, CountBadge, EmptyCard, ErrorBox, Loading, Muted, Pill, Screen, SearchField, Sheet, SheetOption, T } from '../../ui';
 import { colors } from '../../theme';
 import type { AdminTask } from '../../api/admin/tasks';
 import { useBoardSeen } from './activity';
@@ -233,7 +233,7 @@ export function BoardBody({
                         <TaskCard
                           key={t.id}
                           task={t}
-                          updated={seen.isUpdated(t)}
+                          updated={seen.newCount(t)}
                           onPress={() => nav.navigate('AdminTask', { clientId, taskId: t.id })}
                           onLongPress={() => setTaskMenu(t)}
                         />
@@ -445,17 +445,17 @@ const after = (fn: () => void) => setTimeout(fn, 400);
 
 const iconBtn = { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.soft, alignItems: 'center' as const, justifyContent: 'center' as const };
 
-function TaskCard({ task: t, updated, onPress, onLongPress }: { task: AdminTask; updated?: boolean; onPress: () => void; onLongPress: () => void }) {
+function TaskCard({ task: t, updated, onPress, onLongPress }: { task: AdminTask; updated?: number; onPress: () => void; onLongPress: () => void }) {
   const pm = PROGRESS_META[t.progress] ?? PROGRESS_META.NOT_STARTED;
   const pr = PRIORITY_META[t.priority] ?? PRIORITY_META.MEDIUM;
   const doneItems = t.checklist.filter((c) => c.done).length;
   const overdue = t.dueDate && t.progress !== 'COMPLETED' && new Date(t.dueDate).getTime() < new Date().setHours(0, 0, 0, 0);
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={({ pressed }) => [pressed && { opacity: 0.92 }]}>
-      <Card style={[{ paddingHorizontal: 14, paddingVertical: 12, borderLeftWidth: 4, borderLeftColor: pr.color }, updated && { backgroundColor: '#FFF5F6' }]}>
+      <Card style={[{ paddingHorizontal: 14, paddingVertical: 12, borderLeftWidth: 4, borderLeftColor: pr.color }, !!updated && { backgroundColor: '#FFF5F6' }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {updated ? <View accessibilityLabel="New activity" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.red }} /> : null}
+            <CountBadge count={updated ?? 0} label={`${updated ?? 0} new updates`} />
             <T mono size={12} color={colors.muted}>
               {t.taskNumber}
             </T>
