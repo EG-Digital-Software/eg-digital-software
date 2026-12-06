@@ -32,7 +32,9 @@ export interface ArchivedFileLike {
 
 export const isZipFile = (f: Pick<ArchivedFileLike, 'fileName' | 'url' | 'contentType'>) =>
   /\.zip$/i.test(f.fileName) || /\.zip$/i.test(f.url) || /zip/i.test(f.contentType ?? '');
-export const isImageFile = (f: Pick<ArchivedFileLike, 'contentType'>) => !!f.contentType?.startsWith('image/');
+/** Any image/* type, or an iPhone HEIC/HEIF photo by name (Windows often sends no type for those). */
+export const isImageFile = (f: Pick<ArchivedFileLike, 'contentType'> & { fileName?: string }) =>
+  !!f.contentType?.startsWith('image/') || /\.(heic|heif)$/i.test(f.fileName ?? '');
 export const isVideoFile = (f: Pick<ArchivedFileLike, 'contentType'>) => !!f.contentType?.startsWith('video/');
 export const isPdfFile = (f: Pick<ArchivedFileLike, 'contentType' | 'fileName'>) =>
   f.contentType === 'application/pdf' || /\.pdf$/i.test(f.fileName);

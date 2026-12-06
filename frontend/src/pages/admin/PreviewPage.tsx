@@ -24,6 +24,8 @@ import {
 } from '@/lib/archiveSite';
 import { customerName } from '@/lib/customer';
 import { cn, downloadFile, formatDate, mediaUrl } from '@/lib/utils';
+import { SmartImage } from '@/components/shared/SmartImage';
+import { isImageLike } from '@/lib/heic';
 
 type View = 'showcase' | 'files';
 
@@ -522,10 +524,9 @@ function NewPanel({
 
 type FileType = 'all' | 'website' | 'image' | 'video' | 'other';
 
-const isImage = (t?: string | null) => !!t && t.startsWith('image/');
 const isVideo = (t?: string | null) => !!t && t.startsWith('video/');
 const typeOf = (f: ArchiveFile): Exclude<FileType, 'all'> =>
-  isZipFile(f) || isHtmlFile(f) ? 'website' : isImage(f.contentType) ? 'image' : isVideo(f.contentType) ? 'video' : 'other';
+  isZipFile(f) || isHtmlFile(f) ? 'website' : isImageLike(f.fileName, f.contentType) ? 'image' : isVideo(f.contentType) ? 'video' : 'other';
 
 function humanSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -639,7 +640,7 @@ function ArchiveCard({ file: f, onOpenSite }: { file: ArchiveFile; onOpenSite: (
       ) : (
         <a href={url} target="_blank" rel="noreferrer" className="flex aspect-video items-center justify-center bg-secondary/50" title="Open">
           {kind === 'image' ? (
-            <img src={url} alt={f.fileName} className="h-full w-full object-cover" loading="lazy" />
+            <SmartImage src={url} fileName={f.fileName} contentType={f.contentType} alt={f.fileName} className="h-full w-full object-cover" loading="lazy" />
           ) : kind === 'video' ? (
             <video src={url} className="h-full w-full object-cover" preload="metadata" muted />
           ) : (

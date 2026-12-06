@@ -34,6 +34,7 @@ import {
   type SiteState,
 } from '@/lib/archiveSite';
 import { cn, downloadOnClick, formatDate, mediaUrl } from '@/lib/utils';
+import { SmartImage } from '@/components/shared/SmartImage';
 
 function humanSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -104,7 +105,7 @@ function Thumb({ file, kind, isAdmin }: { file: TaskAttachment; kind: Kind; isAd
   return (
     <div className="flex h-[132px] items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary/60">
       {kind === 'image' ? (
-        <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
+        <SmartImage src={url} fileName={file.fileName} contentType={file.contentType} alt="" className="h-full w-full object-cover" loading="lazy" />
       ) : kind === 'video' ? (
         <video
           src={url}
@@ -581,7 +582,7 @@ function ViewerBody({
   return (
     <div className="flex items-center justify-center overflow-hidden rounded-[14px] border border-border bg-secondary/40" style={{ height }}>
       {kind === 'image' ? (
-        <img src={url} alt={file.fileName} className="max-h-full max-w-full object-contain" />
+        <SmartImage src={url} fileName={file.fileName} contentType={file.contentType} alt={file.fileName} className="max-h-full max-w-full object-contain" />
       ) : kind === 'video' ? (
         <video src={url} className="max-h-full max-w-full" controls preload="metadata" controlsList={isAdmin ? undefined : 'nodownload'} />
       ) : kind === 'pdf' ? (

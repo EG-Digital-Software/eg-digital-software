@@ -8,6 +8,8 @@ import { EmptyState, ErrorState, LoadingBlock } from '@/components/shared/states
 import { clientUploadsApi, type ClientUploadFile } from '@/api/clientUploads';
 import { useAuth } from '@/store/auth';
 import { downloadFile, mediaUrl } from '@/lib/utils';
+import { SmartImage } from '@/components/shared/SmartImage';
+import { isImageLike } from '@/lib/heic';
 
 type Portal = 'admin' | 'team';
 
@@ -32,14 +34,16 @@ function fmtSize(n: number) {
 const fmtWhen = (iso: string) =>
   new Date(iso).toLocaleString('en-AU', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-const isImage = (f: ClientUploadFile) => (f.contentType ?? '').startsWith('image/');
+const isImage = (f: ClientUploadFile) => isImageLike(f.fileName, f.contentType);
 const isVideo = (f: ClientUploadFile) => (f.contentType ?? '').startsWith('video/');
 
 function FileIcon({ file }: { file: ClientUploadFile }) {
   if (isImage(file)) {
     return (
-      <img
-        src={mediaUrl(file.url)}
+      <SmartImage
+        src={mediaUrl(file.url) ?? file.url}
+        fileName={file.fileName}
+        contentType={file.contentType}
         alt=""
         loading="lazy"
         style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8, flex: 'none', background: 'var(--line, #e5e7eb)' }}

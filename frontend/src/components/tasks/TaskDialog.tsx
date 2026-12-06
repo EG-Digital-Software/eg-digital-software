@@ -62,6 +62,8 @@ import type { AccessPointData, AccessPointLog } from '@/types';
 import { apiErrorMessage } from '@/api/client';
 import { useAuth } from '@/store/auth';
 import { cn, downloadOnClick, formatDate, initials, mediaUrl } from '@/lib/utils';
+import { SmartImage } from '@/components/shared/SmartImage';
+import { isImageLike } from '@/lib/heic';
 import { downloadChatDoc, printChatPdf } from '@/lib/chatExport';
 import { ArchiveTab } from './ArchiveTab';
 import { renderMessageBody, stripMentions } from '@/lib/mentions';
@@ -190,7 +192,7 @@ function draftFromTask(task: Task | null | undefined, createBucketId: string | u
 // "open in new tab" prompt so the user can still preview before downloading.
 function previewKind(name: string): 'image' | 'pdf' | 'video' | 'audio' | 'other' {
   const ext = name.split('.').pop()?.toLowerCase() ?? '';
-  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif'].includes(ext)) return 'image';
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic', 'heif'].includes(ext)) return 'image';
   if (ext === 'pdf') return 'pdf';
   if (['mp4', 'webm', 'ogv', 'mov', 'm4v'].includes(ext)) return 'video';
   if (['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac'].includes(ext)) return 'audio';
@@ -1879,7 +1881,7 @@ export function TaskDialog({
           {(() => {
             const kind = previewKind(preview.name);
             if (kind === 'image')
-              return <img src={preview.url} alt={preview.name} className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />;
+              return <SmartImage src={preview.url} fileName={preview.name} alt={preview.name} className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />;
             if (kind === 'pdf')
               return <iframe src={preview.url} title={preview.name} className="h-full w-full rounded-lg bg-white shadow-2xl" />;
             if (kind === 'video')
@@ -2558,7 +2560,7 @@ function ApprovalPanel({
             <div className="mt-2 flex max-w-[360px] flex-wrap gap-2">
               {a.attachments.map((f, i) => {
                 const url = mediaUrl(f.url) ?? '';
-                const isImage = (f.contentType ?? '').startsWith('image/');
+                const isImage = isImageLike(f.fileName, f.contentType);
                 if (isImage) {
                   return (
                     <div key={f.id} className="group relative">
@@ -2568,7 +2570,7 @@ function ApprovalPanel({
                         title={`Preview ${f.fileName}`}
                         className="block overflow-hidden rounded-lg border border-border transition hover:border-primary/40"
                       >
-                        <img src={url} alt={f.fileName} className="h-16 w-16 object-cover" />
+                        <SmartImage src={url} fileName={f.fileName} contentType={f.contentType} alt={f.fileName} className="h-16 w-16 object-cover" />
                       </button>
                       <a
                         href={url}
@@ -2979,7 +2981,7 @@ function ApprovalPanel({
                 </button>
               )}
               {kind === 'image' ? (
-                <img key={current.url} src={current.url} alt={current.name} className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />
+                <SmartImage key={current.url} src={current.url} fileName={current.name} alt={current.name} className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />
               ) : kind === 'pdf' ? (
                 <iframe key={current.url} src={current.url} title={current.name} className="h-full w-full rounded-lg bg-white shadow-2xl" />
               ) : kind === 'video' ? (
