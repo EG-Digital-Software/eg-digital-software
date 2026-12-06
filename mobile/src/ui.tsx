@@ -27,7 +27,6 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, avatarFills, GUTTER, page } from './theme';
 import { useAuth } from './context/AuthContext';
-import { useNotificationCount } from './lib/portal';
 import { initials } from './lib/format';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -540,7 +539,6 @@ export function AppBar({ title, back }: { title: string; back?: boolean }) {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const unread = useNotificationCount();
   const me = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email : '';
   return (
     <View style={{ paddingTop: insets.top, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: colors.line, zIndex: 5 }}>
@@ -557,7 +555,6 @@ export function AppBar({ title, back }: { title: string; back?: boolean }) {
         </T>
         <Pressable style={s.ibtn} onPress={() => nav.navigate('Notifications')} accessibilityLabel="Notifications">
           <Ionicons name="notifications-outline" size={22} color={colors.fg} />
-          {unread > 0 ? <View style={s.dotb} /> : null}
         </Pressable>
         <Pressable
           onPress={() => nav.navigate('Profile')}
@@ -769,17 +766,6 @@ export const s = StyleSheet.create({
   },
   abar: { height: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 8 },
   ibtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  dotb: {
-    position: 'absolute',
-    top: 9,
-    right: 9,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.red,
-    borderWidth: 2,
-    borderColor: '#fff',
-  },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
