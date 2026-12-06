@@ -51,6 +51,8 @@ const HrOnboardingPage = lazy(() => import('@/pages/employee/hr/OnboardingPage')
 const HrLettersPage = lazy(() => import('@/pages/employee/hr/LettersPage'));
 const HrPoliciesPage = lazy(() => import('@/pages/employee/hr/PoliciesPage'));
 const TeamVaultPage = lazy(() => import('@/pages/vault/VaultPages').then((m) => ({ default: m.TeamVaultPage })));
+const AdminUploadsPage = lazy(() => import('@/pages/uploads/ClientUploadsPage').then((m) => ({ default: m.AdminUploadsPage })));
+const TeamUploadsPage = lazy(() => import('@/pages/uploads/ClientUploadsPage').then((m) => ({ default: m.TeamUploadsPage })));
 const ClientFeedbackPage = lazy(() => import('@/pages/feedback/ClientFeedbackPage'));
 const ShareTestimonialPage = lazy(() => import('@/pages/feedback/ShareTestimonialPage'));
 const AdminFeedbackPage = lazy(() => import('@/pages/feedback/AdminFeedbackPage'));
@@ -133,6 +135,7 @@ export default function App() {
                 {/* Assigned Customers tab removed — old links land on Tasks. */}
                 <Route path="customers" element={<Navigate to="/employee/tasks" replace />} />
                 <Route path="vault" element={<TeamVaultPage />} />
+                <Route path="uploads" element={<TeamUploadsPage />} />
                 <Route path="account" element={<AccountPage />} />
               </Route>
             </Route>
@@ -188,6 +191,7 @@ export default function App() {
                   <Route path="team" element={<TeamDashboardPage />} />
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="vault" element={<AdminVaultPage />} />
+                  <Route path="uploads" element={<AdminUploadsPage />} />
                   <Route path="feedback" element={<AdminFeedbackPage />} />
                   <Route path="marketing" element={<CompanyReportPage view="mkt" />} />
                   <Route path="cloud" element={<CompanyReportPage view="azure" />} />

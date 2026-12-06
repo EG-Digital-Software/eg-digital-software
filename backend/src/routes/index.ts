@@ -15,6 +15,7 @@ import abnRoutes from './abn.routes.js';
 import fileRoutes from './file.routes.js';
 import vaultRoutes from './vault.routes.js';
 import feedbackRoutes from './feedback.routes.js';
+import clientUploadRoutes from './clientUpload.routes.js';
 import hrEmployeeRoutes from './hrEmployee.routes.js';
 import hrAdminRoutes from './hrAdmin.routes.js';
 import * as socialCtrl from '../controllers/social.controller.js';
@@ -48,5 +49,6 @@ router.use('/abn', abnRoutes);
 router.use('/files', fileRoutes);
 router.use('/vault', vaultRoutes);
 router.use('/feedback', feedbackRoutes);
+router.use('/client-uploads', clientUploadRoutes);
 
 export default router;

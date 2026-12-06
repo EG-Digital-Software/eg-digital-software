@@ -411,6 +411,7 @@ model Customer {
   vaultEntries       VaultEntry[]
   taskFeedback       TaskFeedback[]
   testimonials       Testimonial[]
+  staffUploads       ClientUpload[]
 
   @@index([status])
   @@index([businessType])
@@ -2145,4 +2146,23 @@ model HrHoliday {
   removed    Boolean @default(false)
 
   @@unique([country, date, name])
+}
+
+/// Files the admin / team upload against a client from the Upload tab — images,
+/// documents, videos, anything, any size. Staff-only: never shown in the client
+/// portal. Sizes are BigInt so files over 2 GB are recorded correctly.
+model ClientUpload {
+  id             String   @id @default(uuid())
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId     String
+  fileName       String
+  url            String
+  size           BigInt
+  contentType    String?
+  uploadedById   String
+  uploadedByType Role
+  uploadedByName String
+  createdAt      DateTime @default(now())
+
+  @@index([customerId, createdAt])
 }

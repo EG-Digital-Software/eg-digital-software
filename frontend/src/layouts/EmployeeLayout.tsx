@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, FileSignature, FileText, Home, ListChecks, User, UserCheck, Vault, Wallet } from 'lucide-react';
+import { BarChart3, CalendarDays, FileSignature, FileText, Home, ListChecks, Upload, User, UserCheck, Vault, Wallet } from 'lucide-react';
 import { employeeTaskApi } from '@/api/tasks';
 import { useBoardHasNewActivity } from '@/lib/taskSeen';
 import { PortalShell } from '@/components/layout/PortalShell';
@@ -46,6 +46,7 @@ export function EmployeeLayout() {
         { to: '/employee/policies', label: 'Company policies', icon: FileText },
         ...granted,
         { to: '/employee/vault', label: 'Vault', icon: Vault },
+        { to: '/employee/uploads', label: 'Upload', icon: Upload },
       ]}
       menuItems={[{ label: 'My Account', icon: User, to: '/employee/account' }]}
     />
