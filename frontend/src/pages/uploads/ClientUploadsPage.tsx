@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Download, ExternalLink, FileText, Film, Image as ImageIcon, Search, Trash2, UploadCloud, X } from 'lucide-react';
+import { Download, Eye, FileArchive, FileText, Film, Image as ImageIcon, Loader2, Search, Trash2, UploadCloud, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/shared/misc';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/shared/states';
@@ -36,6 +37,71 @@ const fmtWhen = (iso: string) =>
 
 const isImage = (f: ClientUploadFile) => isImageLike(f.fileName, f.contentType);
 const isVideo = (f: ClientUploadFile) => (f.contentType ?? '').startsWith('video/');
+const isAudio = (f: ClientUploadFile) => (f.contentType ?? '').startsWith('audio/');
+const isPdf = (f: ClientUploadFile) => f.contentType === 'application/pdf' || /\.pdf$/i.test(f.fileName);
+
+const saveFile = (f: ClientUploadFile) => void downloadFile(mediaUrl(f.url) ?? f.url, f.fileName);
+
+/** Popup preview for "Open" — shows the file in place instead of downloading it. */
+function PreviewDialog({ file, onClose }: { file: ClientUploadFile | null; onClose: () => void }) {
+  const url = file ? mediaUrl(file.url) ?? file.url : '';
+  return (
+    <Dialog open={!!file} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent size="xl">
+        {file && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingRight: 28, flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                <DialogTitle style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={file.fileName}>
+                  {file.fileName}
+                </DialogTitle>
+                <DialogDescription>
+                  {fmtSize(file.size)} · {file.uploadedByName} · {fmtWhen(file.createdAt)}
+                </DialogDescription>
+              </div>
+              <button type="button" className="btn bg sm" onClick={() => saveFile(file)} title="Download">
+                <Download className="h-3.5 w-3.5" /> Download
+              </button>
+            </div>
+            <div
+              style={{
+                height: 'min(65vh, 600px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                borderRadius: 12,
+                background: 'var(--line, #eef0f3)',
+              }}
+            >
+              {isImage(file) ? (
+                <SmartImage
+                  src={url}
+                  fileName={file.fileName}
+                  contentType={file.contentType}
+                  alt={file.fileName}
+                  style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                />
+              ) : isVideo(file) ? (
+                <video src={url} controls preload="metadata" style={{ maxWidth: '100%', maxHeight: '100%' }} />
+              ) : isAudio(file) ? (
+                <audio src={url} controls style={{ width: '90%' }} />
+              ) : isPdf(file) ? (
+                <iframe src={url} title={file.fileName} style={{ width: '100%', height: '100%', border: 0, background: '#fff' }} />
+              ) : (
+                <div style={{ display: 'grid', justifyItems: 'center', gap: 8, padding: 24, textAlign: 'center' }}>
+                  <FileText className="h-10 w-10" />
+                  <span style={{ fontWeight: 600 }}>{file.fileName}</span>
+                  <span className="muted" style={{ fontSize: 13 }}>No preview for this file type — download it to open.</span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function FileIcon({ file }: { file: ClientUploadFile }) {
   if (isImage(file)) {
@@ -68,9 +134,13 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
   const [customerId, setCustomerId] = useState('');
   const [search, setSearch] = useState('');
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [preview, setPreview] = useState<ClientUploadFile | null>(null);
   const [dragging, setDragging] = useState(false);
   const [toDelete, setToDelete] = useState<ClientUploadFile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Ticked files, remembered per client so switching clients starts clean.
+  const [picked, setPicked] = useState<{ customerId: string; ids: string[] }>({ customerId: '', ids: [] });
+  const [zipping, setZipping] = useState<'all' | 'selected' | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const customersQ = useQuery({ queryKey: ['client-uploads', 'customers'], queryFn: clientUploadsApi.customers });
@@ -130,6 +200,24 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
   }
 
   const files = filesQ.data ?? [];
+  const pickedIds = new Set(picked.customerId === customerId ? picked.ids.filter((id) => files.some((f) => f.id === id)) : []);
+  const allPicked = files.length > 0 && pickedIds.size === files.length;
+  const setPickedIds = (ids: string[]) => setPicked({ customerId, ids });
+  const togglePick = (id: string) =>
+    setPickedIds(pickedIds.has(id) ? [...pickedIds].filter((x) => x !== id) : [...pickedIds, id]);
+
+  async function downloadZip(which: 'all' | 'selected') {
+    if (!customerId || zipping) return;
+    setZipping(which);
+    try {
+      const n = await clientUploadsApi.downloadZip(customerId, which === 'selected' ? [...pickedIds] : undefined);
+      toast.success(`Preparing a ZIP of ${n} file${n === 1 ? '' : 's'} — it will start downloading shortly`);
+    } catch (e) {
+      toast.error(errMsg(e, 'Could not download the ZIP'));
+    } finally {
+      setZipping(null);
+    }
+  }
 
   return (
     <div className="ec-page">
@@ -274,9 +362,45 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
           )}
 
           <section className="glass up" style={{ padding: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+              {files.length > 0 && (
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={allPicked}
+                  ref={(el) => {
+                    if (el) el.indeterminate = pickedIds.size > 0 && !allPicked;
+                  }}
+                  onChange={() => setPickedIds(allPicked ? [] : files.map((f) => f.id))}
+                  aria-label="Select all files"
+                  title="Select all"
+                />
+              )}
               <span className="eyebrow">Files</span>
-              {files.length > 0 && <span className="muted" style={{ fontSize: 12 }}>{files.length}</span>}
+              {files.length > 0 && (
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {pickedIds.size > 0 ? `${pickedIds.size} of ${files.length} selected` : files.length}
+                </span>
+              )}
+              {files.length > 0 && (
+                <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {pickedIds.size > 0 && (
+                    <>
+                      <button type="button" className="btn bg sm" onClick={() => setPickedIds([])}>
+                        <X className="h-3.5 w-3.5" /> Clear
+                      </button>
+                      <button type="button" className="btn bg sm" disabled={!!zipping} onClick={() => void downloadZip('selected')}>
+                        {zipping === 'selected' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                        Download selected ({pickedIds.size})
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="btn bg sm" disabled={!!zipping} onClick={() => void downloadZip('all')}>
+                    {zipping === 'all' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileArchive className="h-3.5 w-3.5" />}
+                    Download all (ZIP)
+                  </button>
+                </div>
+              )}
             </div>
             {filesQ.isLoading ? (
               <LoadingBlock label="Loading files…" />
@@ -291,6 +415,13 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
                     key={f.id}
                     style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 4px', borderTop: '1px solid var(--line, #eef0f3)', flexWrap: 'wrap' }}
                   >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={pickedIds.has(f.id)}
+                      onChange={() => togglePick(f.id)}
+                      aria-label={`Select ${f.fileName}`}
+                    />
                     <FileIcon file={f} />
                     <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                       <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={f.fileName}>
@@ -301,10 +432,10 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <a className="btn bg sm" href={mediaUrl(f.url)} target="_blank" rel="noopener noreferrer" title="Open">
-                        <ExternalLink className="h-3.5 w-3.5" /> Open
-                      </a>
-                      <button type="button" className="btn bg sm" onClick={() => void downloadFile(mediaUrl(f.url) ?? f.url, f.fileName)} title="Download">
+                      <button type="button" className="btn bg sm" onClick={() => setPreview(f)} title="Open">
+                        <Eye className="h-3.5 w-3.5" /> Open
+                      </button>
+                      <button type="button" className="btn bg sm" onClick={() => saveFile(f)} title="Download">
                         <Download className="h-3.5 w-3.5" /> Download
                       </button>
                       {isAdmin && (
@@ -320,6 +451,8 @@ export function ClientUploadsPage({ portal }: { portal: Portal }) {
           </section>
         </>
       )}
+
+      <PreviewDialog file={preview} onClose={() => setPreview(null)} />
 
       <ConfirmDialog
         open={!!toDelete}

@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import type { Readable } from 'node:stream';
 import path from 'node:path';
 import { BlobSASPermissions, BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { env } from '../../config/env.js';
@@ -41,6 +43,8 @@ export interface StorageProvider {
   statUpload(url: string, keyPrefix: string, expect?: UploadExpectation): Promise<UploadStat | null>;
   /** Read a stored file's bytes (URL from save, or a raw key). Null when it doesn't exist. */
   read(urlOrKey: string): Promise<Buffer | null>;
+  /** Stream a stored file's bytes without loading it into memory. Null when it doesn't exist. */
+  openRead(urlOrKey: string): Promise<Readable | null>;
   /**
    * Delete every file under a folder (e.g. an archived website's extracted
    * pages). Accepts a URL or key prefix. Best-effort; returns how many went.
@@ -106,6 +110,16 @@ class LocalStorage implements StorageProvider {
   async read(urlOrKey: string): Promise<Buffer | null> {
     try {
       return await fs.readFile(this.pathOf(urlOrKey));
+    } catch {
+      return null;
+    }
+  }
+
+  async openRead(urlOrKey: string): Promise<Readable | null> {
+    try {
+      const file = this.pathOf(urlOrKey);
+      await fs.access(file);
+      return createReadStream(file);
     } catch {
       return null;
     }
@@ -260,6 +274,17 @@ class AzureBlobStorage implements StorageProvider {
     await this.ensureContainer();
     try {
       return await this.container.getBlockBlobClient(this.blobNameOf(urlOrKey)).downloadToBuffer();
+    } catch (err) {
+      if (statusOf(err) === 404) return null;
+      throw err;
+    }
+  }
+
+  async openRead(urlOrKey: string): Promise<Readable | null> {
+    await this.ensureContainer();
+    try {
+      const res = await this.container.getBlockBlobClient(this.blobNameOf(urlOrKey)).download();
+      return (res.readableStreamBody as Readable | undefined) ?? null;
     } catch (err) {
       if (statusOf(err) === 404) return null;
       throw err;
@@ -421,6 +446,7 @@ function demoAware(inner: StorageProvider): StorageProvider {
     createDirectUpload: (key) => inner.createDirectUpload(isDemoContext() ? demoKey(key) : key),
     statUpload: (url, keyPrefix, expect) => inner.statUpload(url, isDemoContext() ? demoKey(keyPrefix) : keyPrefix, expect),
     read: (urlOrKey) => inner.read(urlOrKey),
+    openRead: (urlOrKey) => inner.openRead(urlOrKey),
     removePrefix: async (urlOrKeyPrefix) => {
       if (isDemoContext() && !isDemoFile(urlOrKeyPrefix)) return 0;
       return inner.removePrefix(urlOrKeyPrefix);

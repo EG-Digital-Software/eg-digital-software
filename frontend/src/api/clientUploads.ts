@@ -31,6 +31,30 @@ const unwrap = <T>(p: Promise<{ data: ApiEnvelope<T> }>) => p.then((r) => r.data
 export const clientUploadsApi = {
   customers: () => unwrap<UploadCustomer[]>(api.get('/client-uploads/customers')),
   files: (customerId: string) => unwrap<ClientUploadFile[]>(api.get(`/client-uploads/${customerId}/files`)),
+  /**
+   * Download all of a client's files (no fileIds) or a selection as one ZIP.
+   * The API checks the files and returns a short-lived ticket; posting it as a
+   * plain form lets the browser stream the ZIP straight to disk at any size.
+   */
+  downloadZip: async (customerId: string, fileIds?: string[]) => {
+    const { ticket, files } = await unwrap<{ ticket: string; files: number; size: number }>(
+      api.post(`/client-uploads/${customerId}/zip-ticket`, fileIds ? { fileIds } : {})
+    );
+    const apiBase = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api').replace(/\/$/, '');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `${apiBase}/client-uploads/zip`;
+    form.style.display = 'none';
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'ticket';
+    input.value = ticket;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+    return files;
+  },
   remove: (customerId: string, fileId: string) => unwrap<{ id: string }>(api.delete(`/client-uploads/${customerId}/files/${fileId}`)),
 
   /**
