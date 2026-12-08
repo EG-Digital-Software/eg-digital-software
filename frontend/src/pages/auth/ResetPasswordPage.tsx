@@ -122,7 +122,7 @@ export default function ResetPasswordPage() {
           <Link to={loginPath} className={SPOTLIGHT_LINK}>
             Back to sign in
           </Link>
-          <a href={`mailto:${brand.seller.billingEmail}`} className={SPOTLIGHT_LINK}>
+          <a href={`mailto:${brand.seller.supportEmail}`} className={SPOTLIGHT_LINK}>
             Contact IT Support
           </a>
         </div>

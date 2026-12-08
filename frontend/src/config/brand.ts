@@ -29,7 +29,9 @@ export const brand = {
     legalName: 'EG Eloma',
     addressLines: ['71 Gipps Street', 'Collingwood VIC 3066'],
     abn: '76 593 175 012',
-    billingEmail: 'connect@egdigital.com.au',
+    billingEmail: 'billing@egeloma.com',
+    /** "Contact IT Support" links on the sign-in pages. */
+    supportEmail: 'help@egeloma.com',
     /** Printed in the invoice's dispute note (Settings → Organisation overrides it). */
     disputeEmail: 'billing@egeloma.com',
     disputeWindowDays: 10,

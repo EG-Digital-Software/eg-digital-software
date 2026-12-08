@@ -338,8 +338,8 @@ export default function ClientDashboard() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {[
-            { t: 'Create a ticket', s: 'Our team is here around the clock', href: 'mailto:help@egdigital.com.au?subject=Support%20request' },
-            { t: 'Knowledge base', s: 'Guides for your products and services', href: 'mailto:support@egdigital.com.au?subject=Knowledge%20base%20enquiry' },
+            { t: 'Create a ticket', s: 'Our team is here around the clock', href: 'mailto:help@egeloma.com?subject=Support%20request' },
+            { t: 'Knowledge base', s: 'Guides for your products and services', href: 'mailto:help@egeloma.com?subject=Knowledge%20base%20enquiry' },
           ].map((x) => (
             <a key={x.t} className="sugg" href={x.href} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>

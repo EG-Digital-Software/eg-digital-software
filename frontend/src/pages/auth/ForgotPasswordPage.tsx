@@ -111,7 +111,7 @@ export default function ForgotPasswordPage() {
           <Link to={role.signInPath} className={SPOTLIGHT_LINK}>
             Back to sign in
           </Link>
-          <a href={`mailto:${brand.seller.billingEmail}`} className={SPOTLIGHT_LINK}>
+          <a href={`mailto:${brand.seller.supportEmail}`} className={SPOTLIGHT_LINK}>
             Contact IT Support
           </a>
         </div>

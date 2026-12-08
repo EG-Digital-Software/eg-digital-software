@@ -166,7 +166,7 @@ export default function LoginPage() {
               Create account
             </Link>
           )}
-          <a href={`mailto:${brand.seller.billingEmail}`} className={SPOTLIGHT_LINK}>
+          <a href={`mailto:${brand.seller.supportEmail}`} className={SPOTLIGHT_LINK}>
             Contact IT Support
           </a>
         </div>

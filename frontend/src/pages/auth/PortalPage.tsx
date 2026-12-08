@@ -153,7 +153,7 @@ export default function PortalPage() {
           <button type="button" onClick={switchMode} className={`${SPOTLIGHT_LINK} border-0 bg-transparent p-0`}>
             {active.switchLabel}
           </button>
-          <a href={`mailto:${brand.seller.billingEmail}`} className={SPOTLIGHT_LINK}>
+          <a href={`mailto:${brand.seller.supportEmail}`} className={SPOTLIGHT_LINK}>
             Contact IT Support
           </a>
         </div>
