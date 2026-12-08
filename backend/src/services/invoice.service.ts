@@ -716,7 +716,7 @@ export async function sendInvoiceEmail(id: string): Promise<{ recipients: string
   });
 
   // The demo portal sends this one email for real (tagged [DEMO], no pay link).
-  await deliverEmail(message, { allowInDemo: true });
+  await deliverEmail({ ...message, fromName: 'EG Eloma | Invoice' }, { allowInDemo: true });
 
   // Once it's out the door it's no longer a draft.
   if (invoice.status === InvoiceStatus.DRAFT || invoice.status === InvoiceStatus.PENDING) {

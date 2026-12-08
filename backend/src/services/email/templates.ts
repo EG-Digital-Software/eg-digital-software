@@ -91,6 +91,7 @@ export function sendPasswordReset(
 export function sendLoginCode(user: { email: string; firstName: string }, code: string, expiresInMinutes: number) {
   return deliverSecurityEmail({
     to: user.email,
+    fromName: 'EG Eloma | Login',
     subject: `${code} is your EG Eloma sign-in code`,
     text: `Hi ${user.firstName}, your EG Eloma sign-in code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not just try to sign in, change your password straight away.`,
     html: shell(
