@@ -216,19 +216,24 @@ Domain badalne ke baad `CORS_ORIGIN`, `APP_URL`, `PAYMENT_PUBLIC_BASE_URL` aur `
 
 ## 8. Email bhejna — inbox mein aaye, spam mein nahi
 
-### 8.0 Abhi ka setup (2026-12-08 se) — Microsoft 365 `connect@egeloma.com`
+### 8.0 Abhi ka setup (2026-12-08 se) — Microsoft 365 `help@` + `billing@egeloma.com`
 
-**Saari** emails (invoice, notifications, password reset, sign-in code) Microsoft 365
-mailbox **`connect@egeloma.com`** se **Microsoft Graph API** ke through jaati hain.
+Emails Microsoft 365 se **Microsoft Graph API** ke through jaati hain:
+- **Invoice / billing** → **`billing@egeloma.com`** (`BILLING_EMAIL_FROM`)
+- **OTP, password reset aur baaki sab** → **`help@egeloma.com`** (`EMAIL_FROM`)
+
+Recipient ko sender ka naam **us mailbox ka display name** dikhta hai (M365 admin
+center mein set hota hai) — code ka diya naam Microsoft ignore karta hai.
 Portal `https://portal.egeloma.com` par hai; purana `teamegdigital.com` (aur uska
 `no-reply@teamegdigital.com` sender + Brevo) band hai.
 
 App Service env variables:
 ```
 EMAIL_PROVIDER=graph
-EMAIL_FROM=connect@egeloma.com
+EMAIL_FROM=help@egeloma.com
 EMAIL_FROM_NAME=EG Eloma
-RESET_EMAIL_FROM=connect@egeloma.com   # optional — khali ho to EMAIL_FROM
+RESET_EMAIL_FROM=help@egeloma.com      # optional — khali ho to EMAIL_FROM
+BILLING_EMAIL_FROM=billing@egeloma.com # invoice emails — khali ho to EMAIL_FROM
 M365_TENANT_ID=<tenant id>
 M365_CLIENT_ID=<client id>
 M365_CLIENT_SECRET=<secret value>
@@ -239,7 +244,8 @@ EMAIL_MARK_URL=https://portal.egeloma.com/eg-eloma-mark.png
 CORS_ORIGIN=https://portal.egeloma.com
 ```
 - Entra ID app ko **Microsoft Graph → Application permission `Mail.Send`** + **admin consent** chahiye (steps 8.2 (b) mein).
-- Invoice/notification emails ki copy `connect@egeloma.com` ke **Sent Items** mein rehti hai; reset links aur sign-in codes ki nahi.
+- Invoice emails ki copy `billing@` ke, aur notifications ki copy `help@` ke **Sent Items** mein rehti hai; reset links aur sign-in codes ki nahi.
+- Invoice ka reply `billing@` par aata hai (jab tak `EMAIL_REPLY_TO` set na ho — woh set ho to saare replies wahan jaate hain).
 - Boot log mein `Email provider ready` + `provider: "graph"` dikhna chahiye. `Email is NOT deliverable` dikhe to `M365_*` adhoora hai.
 - Spam se bachne ke liye `egeloma.com` ke DNS (GoDaddy) par Microsoft 365 ke SPF (`include:spf.protection.outlook.com`), DKIM (M365 Defender portal se enable) aur DMARC records hone chahiye.
 

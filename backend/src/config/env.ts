@@ -52,7 +52,7 @@ const schema = z.object({
   EMAIL_API_KEY: z.string().optional(),
   // The visible sender. For best inbox delivery this should be a real, hosted
   // mailbox on a domain with SPF + DKIM + DMARC (e.g. the admin's address).
-  EMAIL_FROM: z.string().default('connect@egeloma.com'),
+  EMAIL_FROM: z.string().default('help@egeloma.com'),
   EMAIL_FROM_NAME: z.string().default('EG Eloma'),
   // Where replies go if it differs from EMAIL_FROM (e.g. a no-reply sender).
   EMAIL_REPLY_TO: z.string().optional(),
@@ -77,6 +77,9 @@ const schema = z.object({
   // EMAIL_FROM); until then they go through EMAIL_PROVIDER.
   RESET_EMAIL_FROM: z.string().optional(),
   RESET_EMAIL_FROM_NAME: z.string().default('EG Eloma'),
+  // Sender for invoice / billing emails (e.g. billing@egeloma.com). Unset = EMAIL_FROM.
+  // With Microsoft 365 the recipient sees that mailbox's own display name.
+  BILLING_EMAIL_FROM: z.string().optional(),
   M365_TENANT_ID: z.string().optional(),
   M365_CLIENT_ID: z.string().optional(),
   M365_CLIENT_SECRET: z.string().optional(),

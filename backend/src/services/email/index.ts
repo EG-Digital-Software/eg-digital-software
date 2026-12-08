@@ -1,5 +1,4 @@
 import nodemailer, { type Transporter } from 'nodemailer';
-import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { env, isProd } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../config/logger.js';
@@ -52,8 +51,8 @@ export interface EmailMessage {
   cc?: string;
   /** Overrides EMAIL_REPLY_TO for this message. */
   replyTo?: string;
-  /** Sender display name for this message (e.g. "EG Eloma | Invoice"); defaults to the provider's own. */
-  fromName?: string;
+  /** Sender address for this message (e.g. the billing mailbox); defaults to the provider's own (EMAIL_FROM). */
+  from?: string;
   /** A calendar invite (iCalendar) — Gmail/Outlook add it to the recipient's calendar. */
   icalEvent?: { method: string; filename?: string; content: string };
 }
@@ -71,15 +70,15 @@ const m365 = {
 };
 
 /** Common From header — a display name plus the sending address. */
-function fromHeader(name: string | undefined = env.EMAIL_FROM_NAME): string {
-  return name ? `${name} <${env.EMAIL_FROM}>` : env.EMAIL_FROM;
+function fromHeader(address: string = env.EMAIL_FROM): string {
+  return env.EMAIL_FROM_NAME ? `${env.EMAIL_FROM_NAME} <${address}>` : address;
 }
 
 class ConsoleProvider implements EmailProvider {
   readonly name = 'console';
   async send(msg: EmailMessage): Promise<void> {
     logger.info(
-      { to: msg.to, cc: msg.cc, subject: msg.subject, from: fromHeader(msg.fromName) },
+      { to: msg.to, cc: msg.cc, subject: msg.subject, from: fromHeader(msg.from) },
       `📧 [email:console] ${msg.text ?? msg.subject}`
     );
   }
@@ -109,10 +108,10 @@ class SmtpProvider implements EmailProvider {
 
   async send(msg: EmailMessage): Promise<void> {
     await this.transport.sendMail({
-      from: fromHeader(msg.fromName ?? env.EMAIL_FROM_NAME),
+      from: fromHeader(msg.from),
       to: msg.to,
       cc: msg.cc,
-      replyTo: msg.replyTo ?? env.EMAIL_REPLY_TO ?? env.EMAIL_FROM,
+      replyTo: msg.replyTo ?? env.EMAIL_REPLY_TO ?? msg.from ?? env.EMAIL_FROM,
       subject: msg.subject,
       html: msg.html,
       // Fall back to a stripped-down text part so every message is multipart.
@@ -128,7 +127,7 @@ class SmtpProvider implements EmailProvider {
       // (M365/Google) the two are the same address anyway.
       // Naming an envelope replaces the recipient list, so `cc` must be
       // repeated here or the CC'd address is never actually delivered to.
-      envelope: { from: env.EMAIL_FROM, to: [msg.to, msg.cc].filter(Boolean).join(',') },
+      envelope: { from: msg.from ?? env.EMAIL_FROM, to: [msg.to, msg.cc].filter(Boolean).join(',') },
     });
   }
 }
@@ -158,10 +157,10 @@ class BrevoApiProvider implements EmailProvider {
     const text =
       msg.text ?? msg.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const payload: Record<string, unknown> = {
-      sender: { email: env.EMAIL_FROM, ...((msg.fromName ?? env.EMAIL_FROM_NAME) ? { name: msg.fromName ?? env.EMAIL_FROM_NAME } : {}) },
+      sender: { email: msg.from ?? env.EMAIL_FROM, ...(env.EMAIL_FROM_NAME ? { name: env.EMAIL_FROM_NAME } : {}) },
       to: toAddressList(msg.to),
       cc: toAddressList(msg.cc),
-      replyTo: { email: msg.replyTo ?? env.EMAIL_REPLY_TO ?? env.EMAIL_FROM },
+      replyTo: { email: msg.replyTo ?? env.EMAIL_REPLY_TO ?? msg.from ?? env.EMAIL_FROM },
       subject: msg.subject,
       htmlContent: msg.html,
       textContent: text,
@@ -247,18 +246,16 @@ class GraphMailProvider implements EmailProvider {
         .filter(Boolean)
         .map((address) => ({ emailAddress: { address } }));
     const replyTo = msg.replyTo || env.EMAIL_REPLY_TO || undefined;
-    // Exchange replaces the JSON `from.name` with the mailbox's own display name,
-    // so a message with its own sender name ("EG Eloma | Login") is sent as raw
-    // MIME instead, where the From header — display name included — is kept.
-    if (msg.fromName) return this.sendMime(msg, replyTo);
-    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(this.from)}/sendMail`, {
+    // The mailbox sent from (and whose display name the recipient sees).
+    const from = msg.from || this.from;
+    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(from)}/sendMail`, {
       method: 'POST',
       headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         message: {
           subject: msg.subject,
           body: { contentType: 'HTML', content: msg.html },
-          from: { emailAddress: { address: this.from, name: msg.fromName ?? this.fromName } },
+          from: { emailAddress: { address: from, name: this.fromName } },
           toRecipients: recipients(msg.to),
           ccRecipients: recipients(msg.cc),
           ...(replyTo ? { replyTo: recipients(replyTo) } : {}),
@@ -283,33 +280,6 @@ class GraphMailProvider implements EmailProvider {
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       throw new Error(`Microsoft Graph sendMail ${res.status}: ${body}`);
-    }
-  }
-
-  /** sendMail with a base64 MIME body. Graph always keeps a copy in Sent Items for these. */
-  private async sendMime(msg: EmailMessage, replyTo: string | undefined): Promise<void> {
-    const mime = await new MailComposer({
-      from: { name: msg.fromName ?? this.fromName, address: this.from },
-      to: msg.to,
-      cc: msg.cc,
-      replyTo,
-      subject: msg.subject,
-      html: msg.html,
-      text: msg.text ?? msg.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
-      icalEvent: msg.icalEvent
-        ? { method: msg.icalEvent.method, filename: msg.icalEvent.filename ?? 'invite.ics', content: msg.icalEvent.content }
-        : undefined,
-    })
-      .compile()
-      .build();
-    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(this.from)}/sendMail`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'text/plain' },
-      body: mime.toString('base64'),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error(`Microsoft Graph sendMail (MIME) ${res.status}: ${body}`);
     }
   }
 }
