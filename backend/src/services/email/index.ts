@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { env, isProd } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../config/logger.js';
@@ -246,6 +247,10 @@ class GraphMailProvider implements EmailProvider {
         .filter(Boolean)
         .map((address) => ({ emailAddress: { address } }));
     const replyTo = msg.replyTo || env.EMAIL_REPLY_TO || undefined;
+    // Exchange replaces the JSON `from.name` with the mailbox's own display name,
+    // so a message with its own sender name ("EG Eloma | Login") is sent as raw
+    // MIME instead, where the From header — display name included — is kept.
+    if (msg.fromName) return this.sendMime(msg, replyTo);
     const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(this.from)}/sendMail`, {
       method: 'POST',
       headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'application/json' },
@@ -278,6 +283,33 @@ class GraphMailProvider implements EmailProvider {
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       throw new Error(`Microsoft Graph sendMail ${res.status}: ${body}`);
+    }
+  }
+
+  /** sendMail with a base64 MIME body. Graph always keeps a copy in Sent Items for these. */
+  private async sendMime(msg: EmailMessage, replyTo: string | undefined): Promise<void> {
+    const mime = await new MailComposer({
+      from: { name: msg.fromName ?? this.fromName, address: this.from },
+      to: msg.to,
+      cc: msg.cc,
+      replyTo,
+      subject: msg.subject,
+      html: msg.html,
+      text: msg.text ?? msg.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+      icalEvent: msg.icalEvent
+        ? { method: msg.icalEvent.method, filename: msg.icalEvent.filename ?? 'invite.ics', content: msg.icalEvent.content }
+        : undefined,
+    })
+      .compile()
+      .build();
+    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(this.from)}/sendMail`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'text/plain' },
+      body: mime.toString('base64'),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Microsoft Graph sendMail (MIME) ${res.status}: ${body}`);
     }
   }
 }
