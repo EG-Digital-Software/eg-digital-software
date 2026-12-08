@@ -9,11 +9,11 @@
 
 | Google Cloud field | URL |
 |---|---|
-| Application home page | `https://teamegdigital.com` |
-| Application privacy policy link | `https://teamegdigital.com/privacy` |
-| Application terms of service link | `https://teamegdigital.com/terms` |
-| Authorized domain | `teamegdigital.com` (aur `azurewebsites.net` agar maange) |
-| Data deletion (agar poocha jaaye) | `https://teamegdigital.com/data-deletion` |
+| Application home page | `https://portal.egeloma.com` |
+| Application privacy policy link | `https://portal.egeloma.com/privacy` |
+| Application terms of service link | `https://portal.egeloma.com/terms` |
+| Authorized domain | `egeloma.com` (aur `azurewebsites.net` agar maange) |
+| Data deletion (agar poocha jaaye) | `https://portal.egeloma.com/data-deletion` |
 | Authorized redirect URI | `https://eg-digital-api-fcgbfcajbqehgpd5.australiaeast-01.azurewebsites.net/api/social/oauth/google/callback` |
 
 > YouTube aur Google Ads **ek hi Google Cloud project + ek hi OAuth client** use karte hain. Pehle ye file follow karo, phir Google Ads ke liye `04-google-ads.md`.
@@ -31,7 +31,7 @@
 ## Step 3 — OAuth consent screen (Google Auth Platform)
 **APIs & Services → OAuth consent screen** (naye UI mein **Google Auth Platform → Branding / Audience / Data access**):
 1. **User type:** **External**.
-2. **Branding:** App name `EG Eloma Dashboard`, support email `connect@egeloma.com`, logo, home page / privacy / terms links (upar table), **Authorized domains:** `teamegdigital.com`.
+2. **Branding:** App name `EG Eloma Dashboard`, support email `connect@egeloma.com`, logo, home page / privacy / terms links (upar table), **Authorized domains:** `egeloma.com`.
 3. **Data access → Add or remove scopes:**
 
 | Scope | Kis kaam ka | Google category |
@@ -41,7 +41,7 @@
 | `https://www.googleapis.com/auth/youtube.upload` | Content Calendar se video upload | Sensitive |
 
 4. **Audience → Test users:** demo/test Google accounts add karo (testing mode mein sirf yahi login kar sakte hain, max 100).
-5. Domain `teamegdigital.com` ko **Google Search Console** mein verify karna padega (DNS TXT record) — verification ke time Google maangta hai.
+5. Domain `egeloma.com` ko **Google Search Console** mein verify karna padega (DNS TXT record, GoDaddy → egeloma.com → DNS mein) — verification ke time Google maangta hai.
 
 ## Step 4 — OAuth Client ID
 **APIs & Services → Credentials → + Create credentials → OAuth client ID**:

@@ -38,7 +38,7 @@ function demoRecipientsOnly(msg: EmailMessage): EmailMessage {
 
 /**
  * Provider-agnostic email abstraction. Development logs to the console; set
- * EMAIL_PROVIDER=smtp with the SMTP_* credentials to send for real. Credentials
+ * EMAIL_PROVIDER=graph (Microsoft 365), brevo or smtp to send for real. Credentials
  * stay in env — no secrets in code.
  */
 export interface EmailMessage {
@@ -59,6 +59,13 @@ export interface EmailProvider {
   readonly name: string;
   send(msg: EmailMessage): Promise<void>;
 }
+
+/** Microsoft 365 (Graph) app credentials. */
+const m365 = {
+  tenantId: env.M365_TENANT_ID,
+  clientId: env.M365_CLIENT_ID,
+  clientSecret: env.M365_CLIENT_SECRET,
+};
 
 /** Common From header — a display name plus the sending address. */
 function fromHeader(): string {
@@ -185,6 +192,94 @@ class BrevoApiProvider implements EmailProvider {
   }
 }
 
+/**
+ * Microsoft 365 mailbox send over Microsoft Graph (POST /users/{from}/sendMail),
+ * authenticated as an Entra ID app with the client-credentials flow. Used for
+ * every email when EMAIL_PROVIDER=graph (sent as EMAIL_FROM), and for
+ * password-reset / sign-in-code emails whenever M365_* is set. Unlike SMTP
+ * AUTH this needs no mailbox password and is not affected by Microsoft retiring
+ * basic auth for client submission.
+ */
+class GraphMailProvider implements EmailProvider {
+  readonly name = 'microsoft-graph';
+  private token: { value: string; expiresAt: number } | null = null;
+
+  constructor(
+    private readonly tenantId: string,
+    private readonly clientId: string,
+    private readonly clientSecret: string,
+    private readonly from: string,
+    private readonly fromName: string,
+    /** Keep a copy in the mailbox's Sent Items (off for security mail). */
+    private readonly saveToSentItems: boolean
+  ) {}
+
+  private async accessToken(): Promise<string> {
+    // Reuse the token until a minute before it expires (they last ~1 hour).
+    if (this.token && Date.now() < this.token.expiresAt - 60_000) return this.token.value;
+    const res = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(this.tenantId)}/oauth2/v2.0/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: this.clientId,
+        client_secret: this.clientSecret,
+        scope: 'https://graph.microsoft.com/.default',
+        grant_type: 'client_credentials',
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Microsoft sign-in ${res.status}: ${body}`);
+    }
+    const data = (await res.json()) as { access_token: string; expires_in: number };
+    this.token = { value: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 };
+    return data.access_token;
+  }
+
+  async send(msg: EmailMessage): Promise<void> {
+    const recipients = (value?: string) =>
+      (value ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .filter(Boolean)
+        .map((address) => ({ emailAddress: { address } }));
+    const replyTo = msg.replyTo || env.EMAIL_REPLY_TO || undefined;
+    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(this.from)}/sendMail`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        message: {
+          subject: msg.subject,
+          body: { contentType: 'HTML', content: msg.html },
+          from: { emailAddress: { address: this.from, name: this.fromName } },
+          toRecipients: recipients(msg.to),
+          ccRecipients: recipients(msg.cc),
+          ...(replyTo ? { replyTo: recipients(replyTo) } : {}),
+          // A calendar invite goes as an .ics attachment (Graph has no icalEvent field).
+          ...(msg.icalEvent
+            ? {
+                attachments: [
+                  {
+                    '@odata.type': '#microsoft.graph.fileAttachment',
+                    name: msg.icalEvent.filename ?? 'invite.ics',
+                    contentType: `text/calendar; method=${msg.icalEvent.method}`,
+                    contentBytes: Buffer.from(msg.icalEvent.content, 'utf-8').toString('base64'),
+                  },
+                ],
+              }
+            : {}),
+        },
+        saveToSentItems: this.saveToSentItems,
+      }),
+    });
+    // Graph answers 202 Accepted with an empty body on success.
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Microsoft Graph sendMail ${res.status}: ${body}`);
+    }
+  }
+}
+
 // Placeholder for API-based providers — implement when enabling one.
 class UnconfiguredProvider implements EmailProvider {
   constructor(readonly name: string) {}
@@ -209,9 +304,24 @@ function build(): EmailProvider {
       // configured, which must not look like a successful send.
       if (isProd) {
         undeliverableReason =
-          'EMAIL_PROVIDER is "console", which only logs. Set EMAIL_PROVIDER=brevo with EMAIL_API_KEY (or =smtp with SMTP_HOST/USER/PASS).';
+          'EMAIL_PROVIDER is "console", which only logs. Set EMAIL_PROVIDER=graph with M365_TENANT_ID/CLIENT_ID/CLIENT_SECRET (or =brevo with EMAIL_API_KEY, or =smtp with SMTP_HOST/USER/PASS).';
       }
       return new ConsoleProvider();
+    case 'graph':
+      if (!m365.tenantId || !m365.clientId || !m365.clientSecret) {
+        undeliverableReason = 'EMAIL_PROVIDER=graph but M365_TENANT_ID, M365_CLIENT_ID or M365_CLIENT_SECRET is not set.';
+        logger.warn('EMAIL_PROVIDER=graph but M365_* is incomplete — email cannot be delivered');
+        return new ConsoleProvider();
+      }
+      // Sent Items keeps a copy of every invoice/notification in the shared mailbox.
+      return new GraphMailProvider(
+        m365.tenantId,
+        m365.clientId,
+        m365.clientSecret,
+        env.EMAIL_FROM,
+        env.EMAIL_FROM_NAME,
+        true
+      );
     case 'brevo':
       if (!env.EMAIL_API_KEY) {
         undeliverableReason = 'EMAIL_PROVIDER=brevo but EMAIL_API_KEY is not set.';
@@ -227,7 +337,7 @@ function build(): EmailProvider {
       }
       return new SmtpProvider();
     default:
-      undeliverableReason = `EMAIL_PROVIDER="${env.EMAIL_PROVIDER}" is not a provider this build knows (console, brevo, smtp).`;
+      undeliverableReason = `EMAIL_PROVIDER="${env.EMAIL_PROVIDER}" is not a provider this build knows (console, graph, brevo, smtp).`;
       return new UnconfiguredProvider(env.EMAIL_PROVIDER);
   }
 }
@@ -261,100 +371,31 @@ if (undeliverableReason) {
 }
 
 /**
- * Microsoft 365 mailbox send over Microsoft Graph (POST /users/{from}/sendMail),
- * authenticated as an Entra ID app with the client-credentials flow. Used only
- * for password-reset emails, sent as RESET_EMAIL_FROM. Unlike SMTP AUTH this
- * needs no mailbox password and is not affected by Microsoft retiring basic
- * auth for client submission.
- */
-class GraphMailProvider implements EmailProvider {
-  readonly name = 'microsoft-graph';
-  private token: { value: string; expiresAt: number } | null = null;
-
-  constructor(
-    private readonly tenantId: string,
-    private readonly clientId: string,
-    private readonly clientSecret: string,
-    private readonly from: string,
-    private readonly fromName: string
-  ) {}
-
-  private async accessToken(): Promise<string> {
-    // Reuse the token until a minute before it expires (they last ~1 hour).
-    if (this.token && Date.now() < this.token.expiresAt - 60_000) return this.token.value;
-    const res = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(this.tenantId)}/oauth2/v2.0/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: this.clientId,
-        client_secret: this.clientSecret,
-        scope: 'https://graph.microsoft.com/.default',
-        grant_type: 'client_credentials',
-      }),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error(`Microsoft sign-in ${res.status}: ${body}`);
-    }
-    const data = (await res.json()) as { access_token: string; expires_in: number };
-    this.token = { value: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 };
-    return data.access_token;
-  }
-
-  async send(msg: EmailMessage): Promise<void> {
-    const recipients = (value?: string) =>
-      (value ?? '')
-        .split(',')
-        .map((e) => e.trim())
-        .filter(Boolean)
-        .map((address) => ({ emailAddress: { address } }));
-    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(this.from)}/sendMail`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        message: {
-          subject: msg.subject,
-          body: { contentType: 'HTML', content: msg.html },
-          from: { emailAddress: { address: this.from, name: this.fromName } },
-          toRecipients: recipients(msg.to),
-          ccRecipients: recipients(msg.cc),
-          ...(msg.replyTo ? { replyTo: recipients(msg.replyTo) } : {}),
-        },
-        // A no-reply mailbox has no use for a copy of every reset link.
-        saveToSentItems: false,
-      }),
-    });
-    // Graph answers 202 Accepted with an empty body on success.
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error(`Microsoft Graph sendMail ${res.status}: ${body}`);
-    }
-  }
-}
-
-/**
  * Password-reset emails go out from the Microsoft 365 no-reply mailbox when the
  * Graph app is configured. Until then they fall back to the main provider, so a
  * missing setting never stops people from resetting their password.
  */
+const resetFrom = env.RESET_EMAIL_FROM || env.EMAIL_FROM;
 const resetProvider: EmailProvider =
-  env.MS_GRAPH_TENANT_ID && env.MS_GRAPH_CLIENT_ID && env.MS_GRAPH_CLIENT_SECRET
+  m365.tenantId && m365.clientId && m365.clientSecret
     ? new GraphMailProvider(
-        env.MS_GRAPH_TENANT_ID,
-        env.MS_GRAPH_CLIENT_ID,
-        env.MS_GRAPH_CLIENT_SECRET,
-        env.RESET_EMAIL_FROM,
-        env.RESET_EMAIL_FROM_NAME
+        m365.tenantId,
+        m365.clientId,
+        m365.clientSecret,
+        resetFrom,
+        env.RESET_EMAIL_FROM_NAME,
+        // Reset links and sign-in codes are not kept in Sent Items.
+        false
       )
     : emailProvider;
 
 if (resetProvider === emailProvider) {
   logger.warn(
     { provider: env.EMAIL_PROVIDER },
-    '✉️  Password-reset email: MS_GRAPH_* not set — sending through EMAIL_PROVIDER instead of Microsoft 365'
+    '✉️  Password-reset email: M365_* not set — sending through EMAIL_PROVIDER instead of Microsoft 365'
   );
 } else {
-  logger.info({ provider: resetProvider.name, from: env.RESET_EMAIL_FROM }, '✉️  Password-reset email provider ready');
+  logger.info({ provider: resetProvider.name, from: resetFrom }, '✉️  Password-reset email provider ready');
 }
 
 /** Fire-and-forget password-reset send through the Microsoft 365 no-reply mailbox. */

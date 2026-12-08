@@ -18,12 +18,14 @@ Ye folder har platform ka developer-app setup step-by-step batata hai. Code port
 
 ## Saare platforms ke common URLs
 
+> Portal ab **`https://portal.egeloma.com`** par hai (2026-12-08 se). Purana `teamegdigital.com` **band** hai — jo apps pehle purane URLs se register hue the (TikTok, LinkedIn, Google/YouTube, Google Ads, Meta), unki settings mein neeche wale naye URLs daalna **zaroori** hai, aur domain verification `egeloma.com` par dobara karna hoga.
+
 | Field (developer app form) | URL |
 |---|---|
-| Terms of Service URL | `https://teamegdigital.com/terms` |
-| Privacy Policy URL | `https://teamegdigital.com/privacy` |
-| Data Deletion URL / instructions | `https://teamegdigital.com/data-deletion` |
-| Website / App domain | `https://teamegdigital.com` |
+| Terms of Service URL | `https://portal.egeloma.com/terms` |
+| Privacy Policy URL | `https://portal.egeloma.com/privacy` |
+| Data Deletion URL / instructions | `https://portal.egeloma.com/data-deletion` |
+| Website / App domain | `https://portal.egeloma.com` |
 | App icon | EG Eloma logo, 1024×1024 (PNG) |
 | Contact email | `connect@egeloma.com` |
 

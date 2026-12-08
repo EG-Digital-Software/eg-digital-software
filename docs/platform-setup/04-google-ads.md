@@ -12,10 +12,10 @@
 
 | Field | URL |
 |---|---|
-| Website / home page | `https://teamegdigital.com` |
-| Privacy policy | `https://teamegdigital.com/privacy` |
-| Terms of service | `https://teamegdigital.com/terms` |
-| Data deletion | `https://teamegdigital.com/data-deletion` |
+| Website / home page | `https://portal.egeloma.com` |
+| Privacy policy | `https://portal.egeloma.com/privacy` |
+| Terms of service | `https://portal.egeloma.com/terms` |
+| Data deletion | `https://portal.egeloma.com/data-deletion` |
 | Authorized redirect URI (YouTube wala hi) | `https://eg-digital-api-fcgbfcajbqehgpd5.australiaeast-01.azurewebsites.net/api/social/oauth/google/callback` |
 
 ## Step 1 — Google Cloud (YouTube wala project hi)
@@ -29,7 +29,7 @@ Agar `03-youtube.md` ke Steps 1–5 ho chuke hain to sirf:
 ## Step 2 — Manager (MCC) account + Developer token
 1. Agar EG Eloma ka **Google Ads Manager account (MCC)** nahi hai: https://ads.google.com/home/tools/manager-accounts → create (free).
 2. Manager account mein login → **Admin (tools) → API Center** (https://ads.google.com/aw/apicenter).
-3. Form bharo (company naam, website `https://teamegdigital.com`, contact email, API use: *reporting*) → **Developer token** milega.
+3. Form bharo (company naam, website `https://portal.egeloma.com`, contact email, API use: *reporting*) → **Developer token** milega.
 4. Shuru mein token **Test access** pe hota hai — sirf **test ad accounts** ke saath chalta hai. Real client accounts ke liye **Basic access** apply karo (API Center → "Apply for Basic Access"): company details + tool ka design doc / screenshots (dashboard). Approval ~1–2 hafte (kabhi kuch din). Basic access mein 15,000 operations/day — humare liye kaafi.
 
 ## Step 3 — Client accounts ko MCC se link karo (recommended)

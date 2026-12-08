@@ -30,10 +30,10 @@
 
 | LinkedIn form ka field | URL |
 |---|---|
-| Privacy policy URL | `https://teamegdigital.com/privacy` |
-| Terms of Service (agar maange) | `https://teamegdigital.com/terms` |
-| Website | `https://teamegdigital.com` |
-| Data deletion (agar maange) | `https://teamegdigital.com/data-deletion` |
+| Privacy policy URL | `https://portal.egeloma.com/privacy` |
+| Terms of Service (agar maange) | `https://portal.egeloma.com/terms` |
+| Website | `https://portal.egeloma.com` |
+| Data deletion (agar maange) | `https://portal.egeloma.com/data-deletion` |
 | **Authorized redirect URL** | `https://eg-digital-api-fcgbfcajbqehgpd5.australiaeast-01.azurewebsites.net/api/social/oauth/linkedin/callback` |
 
 ---
@@ -60,7 +60,7 @@
 |---|---|
 | App name | `EG Eloma Dashboard` |
 | LinkedIn Page | EG Eloma ka company Page (search karke chuno) |
-| Privacy policy URL | `https://teamegdigital.com/privacy` |
+| Privacy policy URL | `https://portal.egeloma.com/privacy` |
 | App logo | EG Eloma logo (square PNG, kam se kam 100×100) |
 | Legal agreement | Tick karo |
 
@@ -91,14 +91,14 @@ Isi API se Page ke figures padhe jaate hain aur Page pe post hota hai.
 | Field | Kya likhna hai |
 |---|---|
 | Legal business name | EG Eloma ka registered naam |
-| Business website | `https://teamegdigital.com` |
+| Business website | `https://portal.egeloma.com` |
 | Business email | `connect@egeloma.com` |
 | Registered address | Company ka registered address |
-| Privacy policy | `https://teamegdigital.com/privacy` |
+| Privacy policy | `https://portal.egeloma.com/privacy` |
 
 **Use case** (ise English mein copy-paste karo):
 
-> We are a digital marketing agency in Australia. Our client portal (teamegdigital.com) lets each client connect their own LinkedIn company Page. We use the Community Management API to (1) show the Page's analytics (impressions, clicks, reactions, comments, reposts, followers and page views) in the client's monthly report, and (2) publish posts to the client's Page only after the client has approved them in our content calendar. A Page admin of the client signs in with LinkedIn and chooses the Page. We do not read member profiles beyond the signed-in admin's name, and we do not message members.
+> We are a digital marketing agency in Australia. Our client portal (portal.egeloma.com) lets each client connect their own LinkedIn company Page. We use the Community Management API to (1) show the Page's analytics (impressions, clicks, reactions, comments, reposts, followers and page views) in the client's monthly report, and (2) publish posts to the client's Page only after the client has approved them in our content calendar. A Page admin of the client signs in with LinkedIn and chooses the Page. We do not read member profiles beyond the signed-in admin's name, and we do not message members.
 
 4. Submit karo. LinkedIn review karke pehle **Development tier** deta hai. Aam taur pe kuch din se 1–2 hafte lagte hain, aur email aata hai.
    - **Development tier:** testing ke liye. API calls ki limit kam hoti hai, aur sirf test ke liye istemal karna hota hai.

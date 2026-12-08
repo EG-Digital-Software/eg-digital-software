@@ -8,10 +8,10 @@
 
 | TikTok form ka field | URL |
 |---|---|
-| Terms of Service URL | `https://teamegdigital.com/terms` |
-| Privacy Policy URL | `https://teamegdigital.com/privacy` |
-| Website URL | `https://teamegdigital.com` |
-| Data deletion (agar poocha jaaye) | `https://teamegdigital.com/data-deletion` |
+| Terms of Service URL | `https://portal.egeloma.com/terms` |
+| Privacy Policy URL | `https://portal.egeloma.com/privacy` |
+| Website URL | `https://portal.egeloma.com` |
+| Data deletion (agar poocha jaaye) | `https://portal.egeloma.com/data-deletion` |
 | Redirect URI (Login Kit) | `https://eg-digital-api-fcgbfcajbqehgpd5.australiaeast-01.azurewebsites.net/api/social/oauth/tiktok/callback` |
 
 ## Step 1 — Developer account + organization
@@ -29,12 +29,12 @@
 | App name | EG Eloma Dashboard |
 | Category | Business / Productivity |
 | Description | Agency tool to schedule and publish client-approved content to TikTok and show account statistics in client reports. |
-| Terms of Service URL | `https://teamegdigital.com/terms` |
-| Privacy Policy URL | `https://teamegdigital.com/privacy` |
+| Terms of Service URL | `https://portal.egeloma.com/terms` |
+| Privacy Policy URL | `https://portal.egeloma.com/privacy` |
 | Platforms | **Web** |
-| Web/Desktop URL | `https://teamegdigital.com` |
+| Web/Desktop URL | `https://portal.egeloma.com` |
 
-3. **Website verify:** Domain option → `teamegdigital.com` → TikTok ek **TXT record** dega (`tiktok-developers-site-verification=...`) → jahan DNS manage hota hai wahan TXT record add (Host `@`) → 5–30 min baad **Verify**.
+3. **Website verify:** Domain option → `egeloma.com` → TikTok ek **TXT record** dega (`tiktok-developers-site-verification=...`) → GoDaddy → egeloma.com → DNS mein TXT record add (Host `@`; baaki records mat chhedna) → 5–30 min baad **Verify**.
 
 ## Step 3 — Products add karo
 1. **Login Kit** → Redirect URI (upar wali table se, bilkul exact).

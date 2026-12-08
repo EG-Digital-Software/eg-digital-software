@@ -45,13 +45,14 @@ const schema = z.object({
   PAYMENT_WEBHOOK_SECRET: z.string().optional(),
   PAYMENT_PUBLIC_BASE_URL: z.string().default('http://localhost:5173'),
 
-  // 'console' (dev), 'smtp' (real send), or unset. When 'smtp' is selected but
-  // SMTP_HOST is missing, the provider degrades to console with a warning.
+  // 'console' (dev), 'graph' (Microsoft 365 mailbox via Microsoft Graph — uses
+  // the M365_* app below and sends as EMAIL_FROM), 'brevo', or 'smtp'. When
+  // the chosen provider's settings are missing, email is reported undeliverable.
   EMAIL_PROVIDER: z.string().default('console'),
   EMAIL_API_KEY: z.string().optional(),
   // The visible sender. For best inbox delivery this should be a real, hosted
   // mailbox on a domain with SPF + DKIM + DMARC (e.g. the admin's address).
-  EMAIL_FROM: z.string().default('connect@egdigital.com.au'),
+  EMAIL_FROM: z.string().default('connect@egeloma.com'),
   EMAIL_FROM_NAME: z.string().default('EG Eloma'),
   // Where replies go if it differs from EMAIL_FROM (e.g. a no-reply sender).
   EMAIL_REPLY_TO: z.string().optional(),
@@ -68,24 +69,25 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
 
-  // ── Password-reset email (Microsoft 365 via Microsoft Graph) ──
-  // Reset emails only — everything else keeps using EMAIL_PROVIDER. Sent from
-  // RESET_EMAIL_FROM through an Entra ID app registration that holds the
-  // application permission Mail.Send (admin-consented). Until all three
-  // MS_GRAPH_* values are set, reset emails go through EMAIL_PROVIDER.
-  RESET_EMAIL_FROM: z.string().default('no-reply@egdigital.com.au'),
+  // ── Microsoft 365 via Microsoft Graph ──
+  // An Entra ID app registration holding the application permission Mail.Send
+  // (admin-consented). With EMAIL_PROVIDER=graph every email is sent through it
+  // as EMAIL_FROM. Password-reset and sign-in-code emails always use it when all
+  // three M365_* values are set, sent as RESET_EMAIL_FROM (defaults to
+  // EMAIL_FROM); until then they go through EMAIL_PROVIDER.
+  RESET_EMAIL_FROM: z.string().optional(),
   RESET_EMAIL_FROM_NAME: z.string().default('EG Eloma'),
-  MS_GRAPH_TENANT_ID: z.string().optional(),
-  MS_GRAPH_CLIENT_ID: z.string().optional(),
-  MS_GRAPH_CLIENT_SECRET: z.string().optional(),
+  M365_TENANT_ID: z.string().optional(),
+  M365_CLIENT_ID: z.string().optional(),
+  M365_CLIENT_SECRET: z.string().optional(),
 
   APP_URL: z.string().default('http://localhost:5173'),
   /** Absolute URL of the logo in email headers (must be publicly reachable by mail clients). */
-  EMAIL_LOGO_URL: z.string().default('https://teamegdigital.com/eg-eloma-logo.png'),
+  EMAIL_LOGO_URL: z.string().default('https://portal.egeloma.com/eg-eloma-logo.png'),
   /** Public web address shown and linked in email footers (login, privacy, terms). */
-  PUBLIC_PORTAL_URL: z.string().default('https://teamegdigital.com'),
+  PUBLIC_PORTAL_URL: z.string().default('https://portal.egeloma.com'),
   /** The square EG Eloma bird mark used in the invoice email header. */
-  EMAIL_MARK_URL: z.string().default('https://teamegdigital.com/eg-eloma-mark.png'),
+  EMAIL_MARK_URL: z.string().default('https://portal.egeloma.com/eg-eloma-mark.png'),
 
   // Cron jobs (billing, overdue sweep, reminders, token cleanup) write to the
   // database. Local dev shares the production DB, so set this to false locally

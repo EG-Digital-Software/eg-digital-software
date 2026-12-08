@@ -216,24 +216,56 @@ Domain badalne ke baad `CORS_ORIGIN`, `APP_URL`, `PAYMENT_PUBLIC_BASE_URL` aur `
 
 ## 8. Email bhejna — inbox mein aaye, spam mein nahi
 
+### 8.0 Abhi ka setup (2026-12-08 se) — Microsoft 365 `connect@egeloma.com`
+
+**Saari** emails (invoice, notifications, password reset, sign-in code) Microsoft 365
+mailbox **`connect@egeloma.com`** se **Microsoft Graph API** ke through jaati hain.
+Portal `https://portal.egeloma.com` par hai; purana `teamegdigital.com` (aur uska
+`no-reply@teamegdigital.com` sender + Brevo) band hai.
+
+App Service env variables:
+```
+EMAIL_PROVIDER=graph
+EMAIL_FROM=connect@egeloma.com
+EMAIL_FROM_NAME=EG Eloma
+RESET_EMAIL_FROM=connect@egeloma.com   # optional — khali ho to EMAIL_FROM
+M365_TENANT_ID=<tenant id>
+M365_CLIENT_ID=<client id>
+M365_CLIENT_SECRET=<secret value>
+APP_URL=https://portal.egeloma.com
+PUBLIC_PORTAL_URL=https://portal.egeloma.com
+EMAIL_LOGO_URL=https://portal.egeloma.com/eg-eloma-logo.png
+EMAIL_MARK_URL=https://portal.egeloma.com/eg-eloma-mark.png
+CORS_ORIGIN=https://portal.egeloma.com
+```
+- Entra ID app ko **Microsoft Graph → Application permission `Mail.Send`** + **admin consent** chahiye (steps 8.2 (b) mein).
+- Invoice/notification emails ki copy `connect@egeloma.com` ke **Sent Items** mein rehti hai; reset links aur sign-in codes ki nahi.
+- Boot log mein `Email provider ready` + `provider: "graph"` dikhna chahiye. `Email is NOT deliverable` dikhe to `M365_*` adhoora hai.
+- Spam se bachne ke liye `egeloma.com` ke DNS (GoDaddy) par Microsoft 365 ke SPF (`include:spf.protection.outlook.com`), DKIM (M365 Defender portal se enable) aur DMARC records hone chahiye.
+
+> Neeche 8.1 aur 8.2 purana setup hai (Brevo / `teamegdigital.com`), sirf reference ke liye.
+
 Ek hi SMTP transport se saari transactional mail jaati hai: **password reset**,
 invoice ("Send to Client"), aur account approve/reject. Yaani `EMAIL_PROVIDER=smtp`
 karte hi teeno live ho jaate hain — pehle `console` par test kar lein.
 
-**a) Do env variables, ek hi domain — dono set karna zaroori hai:**
+**a) Do env variables, do alag domain — dono set karna zaroori hai:**
 
 | | Value | Env var | Kis liye |
 |---|--------|---------|----------|
-| Web app | `https://teamegdigital.com` | `APP_URL` | Email ke andar ka **link** isse banta hai |
+| Web app | `https://portal.egeloma.com` | `APP_URL` | Email ke andar ka **link** isse banta hai |
 | Sender | `no-reply@teamegdigital.com` | `EMAIL_FROM` | Mail **kahan se** jaati hai — SPF/DKIM isi par |
 
-Dono `teamegdigital.com` par rakhein, kyunki DNS usi ka aapke paas hai. SPF/DKIM
-hamesha **sender ke domain** par lagta hai — yaani `EMAIL_FROM` ka domain. Agar
-kabhi kisi aur domain se bhejna ho to records wahan lagane honge.
+Portal (`APP_URL`) ab `portal.egeloma.com` par hai (2026-12-08 se; purana
+`teamegdigital.com` bhi chalu hai). Sender (`EMAIL_FROM`) **`teamegdigital.com` par hi
+rakhein**, kyunki SPF/DKIM/DMARC records usi domain par lage hain. SPF/DKIM hamesha
+**sender ke domain** par lagta hai — yaani `EMAIL_FROM` ka domain. Agar kabhi
+`egeloma.com` se bhejna ho to Brevo mein woh domain add karke uske records GoDaddy
+DNS mein lagane honge, warna mail spam mein jayegi.
 
 > ⚠️ `APP_URL` set nahi kiya to default `http://localhost:5173` lag jaata hai aur
 > **har email ka link toot jaata hai** — reset bhi, invoice bhi. Production me
-> ise `https://teamegdigital.com` karna mat bhooliye.
+> ise `https://portal.egeloma.com` karna mat bhooliye.
 
 **b) Mailbox ki zaroorat nahi hai**
 
@@ -251,7 +283,7 @@ SMTP nahi. Free tier: 300 mail/din.
 
 **c) App Service env variables** (section 3 jaisa):
 ```
-APP_URL=https://teamegdigital.com      # web domain — email links isse bante hain
+APP_URL=https://portal.egeloma.com      # web domain — email links isse bante hain
 EMAIL_PROVIDER=smtp
 EMAIL_FROM=no-reply@teamegdigital.com  # sending identity — mailbox nahi, sirf From:
 EMAIL_FROM_NAME=EG Eloma
@@ -271,7 +303,7 @@ SMTP_PASS=<brevo smtp key>             # account password NAHI
 > Kabhi bhi check karna ho: **`GET /api/admin/email-status`** (admin token ke saath)
 > → `{ provider, canDeliver, reason, from }`. Boot par bhi ek line log hoti hai.
 
-### 8.1 Microsoft 365 / Outlook mailbox se bhejna
+### 8.1 (Purana) Microsoft 365 / Outlook mailbox se bhejna
 
 Brevo ki jagah seedha **Outlook (Microsoft 365) mailbox** se bhejna ho — jaise
 `connect@egdigital.com.au` — to method hai **client SMTP submission**. Ye external
@@ -363,11 +395,11 @@ copy karein**, neeche wali table sirf samajhne ke liye hai:
 
 **e) Password reset ka end-to-end check** (SMTP on karne ke baad):
 1. `/employee/forgot-password` par apna email daalein.
-2. Mail aaya? Link `https://teamegdigital.com/employee/reset-password?token=…` hona chahiye — `localhost` dikha to `APP_URL` galat hai.
+2. Mail aaya? Link `https://portal.egeloma.com/employee/reset-password?token=…` hona chahiye — `localhost` dikha to `APP_URL` galat hai.
 3. Link kholke naya password set karein. Token **ek baar** hi chalta hai aur **1 ghante** me expire hota hai; reset hote hi us user ke saare purane session logout ho jaate hain.
 4. Response hamesha `"If an account exists, a reset link has been sent"` aata hai — email galat ho tab bhi. Ye jaanbujh kar hai (user enumeration rokne ke liye), isliye "success aaya par mail nahi aayi" ka matlab hai: account exist nahi karta, ya SMTP config galat hai. Server logs dekhein.
 
-### 8.2 Password reset email — Microsoft 365 `no-reply@egdigital.com.au` se
+### 8.2 (Purana) Password reset email — Microsoft 365 `no-reply@egdigital.com.au` se
 
 Sirf **password reset** wali email Microsoft 365 mailbox `no-reply@egdigital.com.au`
 se jaati hai, **Microsoft Graph API** ke through (SMTP nahi — usme mailbox password

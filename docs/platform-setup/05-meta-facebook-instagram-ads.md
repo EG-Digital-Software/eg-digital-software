@@ -10,11 +10,11 @@ Code pehle se live hai (ek hi Meta connection teeno ke liye). Ye steps Meta deve
 
 | Meta field | URL |
 |---|---|
-| Privacy Policy URL | `https://teamegdigital.com/privacy` |
-| Terms of Service URL | `https://teamegdigital.com/terms` |
-| User data deletion → Data deletion instructions URL | `https://teamegdigital.com/data-deletion` |
-| App domains | `teamegdigital.com` |
-| Site URL (Website platform) | `https://teamegdigital.com` |
+| Privacy Policy URL | `https://portal.egeloma.com/privacy` |
+| Terms of Service URL | `https://portal.egeloma.com/terms` |
+| User data deletion → Data deletion instructions URL | `https://portal.egeloma.com/data-deletion` |
+| App domains | `egeloma.com` |
+| Site URL (Website platform) | `https://portal.egeloma.com` |
 | Valid OAuth Redirect URIs | `https://eg-digital-api-fcgbfcajbqehgpd5.australiaeast-01.azurewebsites.net/api/social/oauth/meta/callback` |
 
 ## Step 1 — Business portfolio + app
@@ -25,7 +25,7 @@ Code pehle se live hai (ek hi Meta connection teeno ke liye). Ye steps Meta deve
 **App settings → Basic**:
 - App icon, category (Business and pages), contact email `connect@egeloma.com`.
 - Upar table ke Privacy / Terms / Data deletion URLs, App domains.
-- **+ Add platform → Website** → `https://teamegdigital.com`.
+- **+ Add platform → Website** → `https://portal.egeloma.com`.
 - **App ID** aur **App secret** yahin milte hain.
 
 ## Step 3 — Products
