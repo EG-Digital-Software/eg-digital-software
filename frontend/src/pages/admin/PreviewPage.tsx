@@ -207,7 +207,7 @@ function ShowcaseCard({ showcase: s, on, onPick }: { showcase: Showcase; on: boo
         <ThumbBox url={s.oldSiteUrl} archive={s.oldArchive} tone="before" />
         <ThumbBox url={s.newSiteUrl} archive={s.newArchive} tone="after" />
       </div>
-      <div className="truncate text-[15px] font-semibold text-foreground" data-private>
+      <div className="truncate text-[15px] font-semibold text-foreground">
         {showcaseName(s)}
       </div>
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -308,7 +308,7 @@ function ShowcaseViewer({ showcase: s }: { showcase: Showcase }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="truncate text-xl font-bold text-foreground">
-            <span data-private>{showcaseName(s)}</span> — {s.taskTitle ?? s.title}
+            <span>{showcaseName(s)}</span> — {s.taskTitle ?? s.title}
           </h2>
           <span className="text-[13px] text-muted-foreground">
             {[s.taskNumber, ...dates].filter(Boolean).join(' · ') || 'Old vs new website'}
@@ -659,7 +659,7 @@ function ArchiveCard({ file: f, onOpenSite }: { file: ArchiveFile; onOpenSite: (
         <div className="truncate text-xs text-muted-foreground" title={`${f.taskNumber} · ${f.taskTitle}`}>
           <span className="mono">{f.taskNumber}</span> · {f.taskTitle}
         </div>
-        <div className="truncate text-xs text-muted-foreground" title={customerName(f)} data-private>
+        <div className="truncate text-xs text-muted-foreground" title={customerName(f)}>
           {customerName(f)}
         </div>
         <div className="text-[11px] text-muted-foreground">

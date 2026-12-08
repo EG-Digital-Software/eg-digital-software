@@ -320,11 +320,11 @@ export default function CustomersPage() {
                               {initialsOf(c.companyName || customerName(c))}
                             </span>
                             <div style={{ minWidth: 0 }}>
-                              <div className="truncate" style={{ fontWeight: 600 }} data-private>
+                              <div className="truncate" style={{ fontWeight: 600 }}>
                                 {c.companyName || '—'}
                               </div>
                               {c.tradingAs && c.tradingAs !== c.companyName && (
-                                <div className="muted truncate" style={{ fontSize: 12 }} data-private>
+                                <div className="muted truncate" style={{ fontSize: 12 }}>
                                   T/A {c.tradingAs}
                                 </div>
                               )}

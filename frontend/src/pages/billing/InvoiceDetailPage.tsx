@@ -139,7 +139,7 @@ export default function InvoiceDetailPage() {
           <p className="muted" style={{ margin: 0 }}>
             {customerLabel ? (
               <>
-                <span data-private>{customerLabel}</span> ·{' '}
+                <span>{customerLabel}</span> ·{' '}
               </>
             ) : null}
             Issued {formatDate(invoice.invoiceDate)} · Due{' '}
@@ -216,7 +216,7 @@ export default function InvoiceDetailPage() {
               style={{ textDecoration: 'none' }}
             >
               <Building2 className="h-3 w-3" />
-              <span data-private>{customerLabel}</span>
+              <span>{customerLabel}</span>
               <span className="mono" style={{ fontSize: 11 }}>
                 {invoice.customer.clientId}
               </span>
