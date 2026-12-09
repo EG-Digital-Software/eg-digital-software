@@ -1585,8 +1585,12 @@ export async function setAccountStatus(
   return updated;
 }
 
-/** Reason the admin gave for the account's latest suspension, if any. */
-export async function latestSuspendReason(customerId: string): Promise<string | null> {
+/**
+ * The account's latest suspension: the reason shown to the client, and whether
+ * it was the automatic overdue-payment suspension (Invoices stay open then, so
+ * the client can pay) or one an admin made by hand (Invoices locked too).
+ */
+export async function latestSuspension(customerId: string): Promise<{ reason: string | null; forPayment: boolean }> {
   const log = await prisma.activityLog.findFirst({
     where: {
       entityType: 'Customer',
@@ -1597,8 +1601,11 @@ export async function latestSuspendReason(customerId: string): Promise<string | 
     orderBy: { createdAt: 'desc' },
     select: { metadata: true },
   });
-  const meta = log?.metadata as { suspendReason?: unknown } | null | undefined;
-  return typeof meta?.suspendReason === 'string' && meta.suspendReason ? meta.suspendReason : null;
+  const meta = log?.metadata as { suspendReason?: unknown; autoSuspended?: unknown } | null | undefined;
+  return {
+    reason: typeof meta?.suspendReason === 'string' && meta.suspendReason ? meta.suspendReason : null,
+    forPayment: meta?.autoSuspended === true,
+  };
 }
 
 export async function deleteDocument(clientId: string, documentId: string) {

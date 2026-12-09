@@ -3,6 +3,7 @@ import { env } from './env.js';
 import { logger } from './logger.js';
 import { runLicenceReminders } from '../services/reminder.service.js';
 import { runInvoiceOverdueSweep } from '../services/invoiceOverdue.service.js';
+import { runOverdueSuspensionCheck } from '../services/overdueSuspension.service.js';
 import { runTokenCleanup } from '../services/housekeeping.service.js';
 import { runAdvanceBilling } from '../services/recurringBilling.service.js';
 import { runInvoiceRollover } from '../services/invoice.service.js';
@@ -36,6 +37,14 @@ export function startScheduler() {
     runInvoiceOverdueSweep().catch((err) =>
       logger.error({ err }, 'Invoice overdue sweep failed')
     );
+  });
+
+  // Overdue payment → account suspended: on start, then every hour, so an account
+  // is suspended soon after its payment term passes (the client's own portal
+  // and app also check on every request).
+  runOverdueSuspensionCheck().catch((err) => logger.error({ err }, 'Overdue suspension check failed'));
+  cron.schedule('5 * * * *', () => {
+    runOverdueSuspensionCheck().catch((err) => logger.error({ err }, 'Overdue suspension check failed'));
   });
 
   // Nightly auth-token cleanup at 03:00, off-peak.

@@ -193,6 +193,8 @@ export interface Customer {
   accountRenewedUntil?: string | null;
   /** Reason the admin gave for the current suspension (only while SUSPENDED). */
   suspendReason?: string | null;
+  /** True when the suspension is the automatic overdue-payment one — Invoices stay open then. */
+  suspendedForPayment?: boolean;
   createdAt: string;
   addresses?: Address[];
   directors?: Director[];

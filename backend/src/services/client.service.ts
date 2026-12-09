@@ -8,7 +8,7 @@ import { ensurePayable } from './invoice.service.js';
 import {
   submitSignedDocument as submitSignedDocumentForCustomer,
   readDocumentFile,
-  latestSuspendReason,
+  latestSuspension,
 } from './customer.service.js';
 import { getResolvedAccountManager } from './settings.service.js';
 import type { Signer } from './customer.service.js';
@@ -55,13 +55,15 @@ export async function getProfile(customerId: string) {
   ]);
   if (!customer) throw ApiError.notFound('Customer not found');
   const { accountManager: assigned, ...rest } = customer;
-  // What the admin wrote when suspending — shown on the client's Overview.
-  const suspendReason = customer.accountStatus === 'SUSPENDED' ? await latestSuspendReason(customerId) : null;
+  // Why the account is suspended (shown on the client's Overview), and whether it
+  // was for an overdue payment — then Invoices stay open so the client can pay.
+  const suspension = customer.accountStatus === 'SUSPENDED' ? await latestSuspension(customerId) : null;
   return {
     ...rest,
     accountManager: assigned ?? globalManager,
     invoicingTerm: latestTerm?.invoicingTerm ?? null,
-    suspendReason,
+    suspendReason: suspension?.reason ?? null,
+    suspendedForPayment: suspension?.forPayment ?? false,
   };
 }
 

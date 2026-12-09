@@ -81,7 +81,7 @@ export default function OverviewScreen() {
       {suspension.suspended ? (
         <View style={{ marginTop: 16, gap: 10 }}>
           <SuspendedNotice reason={suspension.reason} />
-          <Btn title="View invoices" onPress={() => nav.navigate('Invoices')} />
+          {suspension.forPayment ? <Btn title="View invoices" onPress={() => nav.navigate('Invoices')} /> : null}
         </View>
       ) : null}
 

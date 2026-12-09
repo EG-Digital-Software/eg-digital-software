@@ -31,13 +31,19 @@ export function SuspendedNotice({ reason, note }: { reason: string | null; note?
 
 /**
  * Wraps a client screen that is locked while the account is suspended — only
- * Overview, Invoices, Profile and Notifications stay open (same as the web portal).
+ * Overview, Profile and Notifications stay open (same as the web portal).
+ * `openForPayment`: the screen stays open when the suspension is for an overdue
+ * payment (Invoices, so the client can pay).
  */
-export function lockWhenSuspended<P extends object>(Component: React.ComponentType<P>, title: string) {
+export function lockWhenSuspended<P extends object>(
+  Component: React.ComponentType<P>,
+  title: string,
+  { openForPayment = false }: { openForPayment?: boolean } = {}
+) {
   function Locked(props: P) {
-    const { suspended, reason } = useSuspension();
+    const { suspended, forPayment, reason } = useSuspension();
     const nav = useNavigation<any>();
-    if (!suspended) return <Component {...props} />;
+    if (!suspended || (openForPayment && forPayment)) return <Component {...props} />;
     return (
       <Screen title={title} back={nav.canGoBack()}>
         <View style={{ alignItems: 'center', gap: 8, marginTop: 24, marginBottom: 16 }}>
@@ -46,7 +52,9 @@ export function lockWhenSuspended<P extends object>(Component: React.ComponentTy
             This section is locked
           </T>
           <Muted size={14} style={{ textAlign: 'center' }}>
-            Only the Overview and Invoices are available while your account is suspended.
+            {forPayment
+              ? 'Only the Overview and Invoices are available while your account is suspended.'
+              : 'Only the Overview is available while your account is suspended.'}
           </Muted>
         </View>
         <SuspendedNotice reason={reason} />

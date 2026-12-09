@@ -694,7 +694,7 @@ export default function CustomerDetailPage() {
                 title={
                   c.accountStatus === 'SUSPENDED'
                     ? 'The account is already suspended — renew it or set it to trial to restore access'
-                    : 'Suspend the account: the customer will only see the Overview and Invoices'
+                    : 'Suspend the account: the customer will only see the Overview'
                 }
               >
                 <Ban /> Suspend account

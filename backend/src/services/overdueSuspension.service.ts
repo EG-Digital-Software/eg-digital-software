@@ -38,7 +38,7 @@ function overdueWhere(customerId?: string) {
 function overdueReason(invoiceNumbers: string[]): string {
   const list = invoiceNumbers.slice(0, 5).join(', ') + (invoiceNumbers.length > 5 ? ` and ${invoiceNumbers.length - 5} more` : '');
   const verb = invoiceNumbers.length === 1 ? 'is' : 'are';
-  return `Payment due — invoice ${list} ${verb} overdue. Please contact EG Admin.`;
+  return `Your account has been suspended because of a pending payment — invoice ${list} ${verb} overdue. After payment, please contact EG Admin.`;
 }
 
 /** Suspend every non-archived, not-yet-suspended customer that has overdue invoices. Returns how many. */
@@ -66,9 +66,14 @@ export async function suspendOverdueCustomers(
   for (const c of customers) {
     const reason = overdueReason(byCustomer.get(c.id) ?? []);
     try {
-      await prisma.$transaction([
-        prisma.customer.update({ where: { id: c.id }, data: { accountStatus: CustomerAccountStatus.SUSPENDED } }),
-        prisma.activityLog.create({
+      // Guarded update: two requests checking at once suspend (and log) only once.
+      const done = await prisma.$transaction(async (tx) => {
+        const r = await tx.customer.updateMany({
+          where: { id: c.id, accountStatus: { not: CustomerAccountStatus.SUSPENDED } },
+          data: { accountStatus: CustomerAccountStatus.SUSPENDED },
+        });
+        if (r.count === 0) return false;
+        await tx.activityLog.create({
           data: {
             action: ActivityAction.CUSTOMER_UPDATED,
             entityType: 'Customer',
@@ -80,8 +85,10 @@ export async function suspendOverdueCustomers(
               autoSuspended: true,
             },
           },
-        }),
-      ]);
+        });
+        return true;
+      });
+      if (!done) continue;
       suspended++;
       logger.info({ clientId: c.clientId }, 'Account suspended for overdue payment');
     } catch (err) {
@@ -89,6 +96,38 @@ export async function suspendOverdueCustomers(
     }
   }
   return suspended;
+}
+
+/**
+ * Check one customer right now (the client opening their portal or app): an
+ * invoice past its due date with a balance suspends the account immediately,
+ * without waiting for the scheduled check. Never throws.
+ */
+export async function suspendIfOverdue(customerId: string): Promise<boolean> {
+  try {
+    const overdue = await prisma.invoice.findMany({
+      where: overdueWhere(customerId),
+      select: { customerId: true, invoiceNumber: true },
+      orderBy: { dueDate: 'asc' },
+    });
+    if (overdue.length === 0) return false;
+    return (await suspendOverdueCustomers(overdue)) > 0;
+  } catch (err) {
+    logger.error({ err, customerId }, 'Overdue suspension check failed');
+    return false;
+  }
+}
+
+/** Every customer at once — run on server start and every hour by the scheduler. */
+export async function runOverdueSuspensionCheck(): Promise<number> {
+  const overdue = await prisma.invoice.findMany({
+    where: overdueWhere(),
+    select: { customerId: true, invoiceNumber: true },
+    orderBy: { dueDate: 'asc' },
+  });
+  const n = await suspendOverdueCustomers(overdue);
+  if (n > 0) logger.info({ suspended: n }, 'Overdue suspension check: accounts suspended');
+  return n;
 }
 
 /**

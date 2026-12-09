@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { ActivityAction } from '@prisma/client';
 import * as customerService from '../services/customer.service.js';
+import { runOverdueSuspensionCheck, suspendIfOverdue } from '../services/overdueSuspension.service.js';
 import { getCustomerHistory } from '../services/customerHistory.service.js';
 import { logActivity } from '../services/activity.service.js';
 import { asyncHandler, ok, parsePagination, paginated } from '../utils/http.js';
@@ -10,6 +11,9 @@ import { prisma } from '../config/prisma.js';
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const page = parsePagination(req.query);
+  // Suspend any account whose payment is overdue first, so the list shows the
+  // real standing (Suspended) rather than waiting for the hourly check.
+  await runOverdueSuspensionCheck().catch(() => 0);
   const { items, total } = await customerService.listCustomers({
     ...page,
     search: req.query.search as string | undefined,
@@ -28,10 +32,18 @@ export const nextClientId = asyncHandler(async (_req: Request, res: Response) =>
 });
 
 export const getOne = asyncHandler(async (req: Request, res: Response) => {
+  // An overdue invoice suspends the account right away, so the admin sees the
+  // same standing the client does.
+  const found = await prisma.customer.findUnique({ where: { clientId: req.params.clientId }, select: { id: true } });
+  if (found) await suspendIfOverdue(found.id);
   const customer = await customerService.getCustomerByClientId(req.params.clientId);
-  const suspendReason =
-    customer.accountStatus === 'SUSPENDED' ? await customerService.latestSuspendReason(customer.id) : null;
-  return ok(res, { ...customer, suspendReason });
+  const suspension =
+    customer.accountStatus === 'SUSPENDED' ? await customerService.latestSuspension(customer.id) : null;
+  return ok(res, {
+    ...customer,
+    suspendReason: suspension?.reason ?? null,
+    suspendedForPayment: suspension?.forPayment ?? false,
+  });
 });
 
 /** Issue an impersonation session for this client's portal — read-only unless `mode: 'edit'`. */

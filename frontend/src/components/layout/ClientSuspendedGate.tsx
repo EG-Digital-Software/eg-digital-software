@@ -3,14 +3,20 @@ import { Link, Outlet } from 'react-router-dom';
 import { AlertTriangle, Lock } from 'lucide-react';
 import { clientApi } from '@/api/client-portal';
 
-export const SUSPENDED_LOCKED_REASON = 'Locked while your account is suspended. Please contact EG admin.';
+export const SUSPENDED_LOCKED_REASON = 'Locked while your account is suspended. Please contact EG Admin.';
 
-/** Route guard: a suspended account sees only the Overview and Invoices — every other tab shows this lock screen. */
-export function ClientSuspendedGate() {
+/**
+ * Route guard for a suspended account: only the Overview stays open. Invoices
+ * (`invoices` set) stay open too when the suspension is for an overdue payment,
+ * so the client can pay; an admin's manual suspension locks them as well.
+ */
+export function ClientSuspendedGate({ invoices = false }: { invoices?: boolean }) {
   const { data: profile, isLoading } = useQuery({ queryKey: ['client', 'profile'], queryFn: clientApi.profile });
   if (isLoading) return <div className="ec-page"><div className="skel" style={{ height: 320 }} /></div>;
   const status = profile?.accountStatusEffective ?? profile?.accountStatus;
   if (status !== 'SUSPENDED') return <Outlet />;
+  if (invoices && profile?.suspendedForPayment) return <Outlet />;
+  const open = profile?.suspendedForPayment ? 'the Overview and Invoices are' : 'the Overview is';
   return (
     <div className="ec-page">
       <div className="glass" style={{ padding: '72px 24px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
@@ -18,7 +24,7 @@ export function ClientSuspendedGate() {
         <span className="eyebrow">ACCOUNT SUSPENDED</span>
         <h3 style={{ margin: 0, color: 'var(--fg)' }}>This section is locked</h3>
         <p className="muted" style={{ maxWidth: 420, margin: 0 }}>
-          Your account is suspended, so only the Overview and Invoices are available. Please contact EG admin to restore access.
+          Your account is suspended, so only {open} available. Please contact EG Admin to restore access.
         </p>
         <Link to="/client/dashboard" className="btn bp" style={{ marginTop: 8 }}>
           Go to Overview

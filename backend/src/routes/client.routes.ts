@@ -3,6 +3,8 @@ import multer from 'multer';
 import { CustomerAccountStatus, Role } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { resolveCustomerId } from '../services/client.service.js';
+import { latestSuspension } from '../services/customer.service.js';
+import { suspendIfOverdue } from '../services/overdueSuspension.service.js';
 import * as ctrl from '../controllers/client.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -25,17 +27,23 @@ router.use((req, _res, next) => {
   next();
 });
 
-// A suspended account sees only its Overview and Invoices: the portal locks
-// every other tab, and the API refuses everything except what those read.
-const SUSPENDED_OPEN = new Set(['/profile', '/dashboard', '/invoices', '/products']);
-const suspendedOpen = (path: string) => SUSPENDED_OPEN.has(path) || /^\/invoices\/[^/]+$/.test(path);
+// Suspended account: the portal locks every tab but the Overview, and the API
+// refuses everything except what the Overview reads. When the suspension is
+// for an overdue payment, Invoices stay open too so the client can pay.
+// Every request first checks for overdue invoices, so an account is suspended
+// the moment its payment term has passed (not only at the scheduled check).
+const OVERVIEW_READS = new Set(['/profile', '/dashboard', '/invoices', '/products']);
+const isInvoicePage = (path: string) => /^\/invoices\/[^/]+$/.test(path);
 router.use(async (req, _res, next) => {
   try {
-    if (req.method === 'GET' && suspendedOpen(req.path)) return next();
     const customerId = req.user?.cid ?? (await resolveCustomerId(req.user!.sub));
+    await suspendIfOverdue(customerId);
+    if (req.method === 'GET' && OVERVIEW_READS.has(req.path)) return next();
     const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { accountStatus: true } });
     if (customer?.accountStatus === CustomerAccountStatus.SUSPENDED) {
-      return next(ApiError.forbidden('Your account is suspended. Please contact EG admin.'));
+      const forPayment = (await latestSuspension(customerId)).forPayment;
+      if (forPayment && req.method === 'GET' && isInvoicePage(req.path)) return next();
+      return next(ApiError.forbidden('Your account is suspended. Please contact EG Admin.'));
     }
     next();
   } catch (err) {

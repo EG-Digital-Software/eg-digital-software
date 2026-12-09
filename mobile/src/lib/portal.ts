@@ -13,12 +13,17 @@ export function useProfile() {
   return useQuery({ queryKey: ['profile', scopeKey], queryFn: portalApi.profile, enabled: !!api, refetchInterval: 15_000 });
 }
 
-/** Suspended account: only Overview and Invoices stay open (the API refuses the rest). */
+/**
+ * Suspended account: only the Overview stays open (the API refuses the rest).
+ * When the suspension is for an overdue payment, Invoices stay open too so the
+ * client can pay; an admin's manual suspension locks them as well.
+ */
 export function useSuspension() {
   const profile = useProfile();
   const p = profile.data;
   const suspended = (p?.accountStatusEffective ?? p?.accountStatus) === 'SUSPENDED';
-  return { suspended, reason: suspended ? (p?.suspendReason ?? null) : null };
+  const forPayment = suspended && !!p?.suspendedForPayment;
+  return { suspended, forPayment, reason: suspended ? (p?.suspendReason ?? null) : null };
 }
 
 export function useDashboard() {

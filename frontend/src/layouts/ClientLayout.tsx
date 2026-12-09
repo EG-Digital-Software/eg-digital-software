@@ -21,10 +21,12 @@ export function ClientLayout() {
   const { data: profile } = useQuery({ queryKey: ['client', 'profile'], queryFn: clientApi.profile });
   const acctStatus = profile?.accountStatusEffective ?? profile?.accountStatus;
   const status = (acctStatus && ACCOUNT_STATUS[acctStatus]) ?? undefined;
-  // A suspended account sees only Overview and Invoices: every other nav item is locked
+  // A suspended account sees only the Overview (plus Invoices when suspended for an overdue payment): every other nav item is locked
   // and the routes show a lock screen (see ClientSuspendedGate).
   const suspended = acctStatus === 'SUSPENDED';
   const suspendLock = suspended ? SUSPENDED_LOCKED_REASON : undefined;
+  // Invoices stay open only for the overdue-payment suspension (so the client can pay).
+  const invoiceLock = suspended && !profile?.suspendedForPayment ? SUSPENDED_LOCKED_REASON : undefined;
   // Red dot on Tasks while any task has activity this user hasn't opened.
   const tasksDot = useClientTaskActivity(!!profile && !suspended);
   const { data: tasks } = useQuery({
@@ -72,7 +74,7 @@ export function ClientLayout() {
       nav={[
         { to: '/client/dashboard', label: 'Overview', icon: Home },
         { to: '/client/licences', label: 'Products', icon: Box, lockedReason: suspendLock },
-        { to: '/client/invoices', label: 'Invoices', icon: ReceiptText },
+        { to: '/client/invoices', label: 'Invoices', icon: ReceiptText, lockedReason: invoiceLock },
         {
           to: '/client/tasks',
           label: 'Tasks',

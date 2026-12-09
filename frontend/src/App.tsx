@@ -106,9 +106,12 @@ export default function App() {
               <Route path="/client" element={<ClientLayout />}>
                 <Route index element={<Navigate to="/client/dashboard" replace />} />
                 <Route path="dashboard" element={<ClientDashboard />} />
-                <Route path="invoices" element={<ClientInvoicesPage />} />
-                <Route path="invoices/:id" element={<ClientInvoiceDetail />} />
-                {/* Suspended account: everything but Overview and Invoices is locked. */}
+                {/* Suspended for an overdue payment: Invoices stay open so the client can pay. */}
+                <Route element={<ClientSuspendedGate invoices />}>
+                  <Route path="invoices" element={<ClientInvoicesPage />} />
+                  <Route path="invoices/:id" element={<ClientInvoiceDetail />} />
+                </Route>
+                {/* Suspended account: everything but the Overview is locked. */}
                 <Route element={<ClientSuspendedGate />}>
                   <Route path="tasks" element={<ClientTasksPage />} />
                   <Route path="licences" element={<ClientLicencesPage />} />

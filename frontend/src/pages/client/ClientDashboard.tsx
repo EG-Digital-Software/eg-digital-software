@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { AlertTriangle, ArrowRight } from 'lucide-react';
 import { clientApi } from '@/api/client-portal';
 import { CLIENT_TASK_SUMMARY_KEY } from '@/lib/taskSeen';
 import { useAuth } from '@/store/auth';
@@ -101,6 +101,8 @@ export default function ClientDashboard() {
   const manager = profile?.accountManager ?? null;
   const acctStatus = profile?.accountStatusEffective ?? profile?.accountStatus;
   const suspended = acctStatus === 'SUSPENDED';
+  // Invoices stay reachable only when the suspension is for an overdue payment.
+  const invoicesOpen = !suspended || !!profile?.suspendedForPayment;
   const company = profile?.companyName?.trim();
   const tradingAs = profile?.tradingAs?.trim();
   const firstName = user?.firstName?.trim();
@@ -440,9 +442,11 @@ export default function ClientDashboard() {
           </h1>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <Link to="/client/invoices" className="btn bg">
-            Invoices
-          </Link>
+          {invoicesOpen && (
+            <Link to="/client/invoices" className="btn bg">
+              Invoices
+            </Link>
+          )}
           {!suspended && (
             <Link to="/client/tasks" className="btn bp">
               Open tasks
@@ -459,14 +463,34 @@ export default function ClientDashboard() {
             <span className="eyebrow">Account summary</span>
             <p style={{ margin: '8px 0 0', fontSize: 17, lineHeight: 1.55, color: 'var(--fg)' }}>
               {suspended ? (
-                <>
-                  Your account is suspended. Please contact EG admin to restore access.
-                  {profile?.suspendReason && (
-                    <span style={{ display: 'block', marginTop: 10, fontSize: 15, overflowWrap: 'anywhere' }}>
-                      <span style={{ fontWeight: 600, color: 'var(--rT)' }}>Reason:</span> {profile.suspendReason}
+                // Highlighted callout so the suspension and its reason can't be missed.
+                <span
+                  role="alert"
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    alignItems: 'flex-start',
+                    marginTop: 4,
+                    padding: '14px 16px',
+                    borderRadius: 14,
+                    border: '1.5px solid rgba(229,72,77,.55)',
+                    borderLeftWidth: 5,
+                    background: 'rgba(229,72,77,.12)',
+                  }}
+                >
+                  <AlertTriangle style={{ width: 22, height: 22, flexShrink: 0, color: 'var(--rT)', marginTop: 2 }} />
+                  <span style={{ display: 'block', minWidth: 0 }}>
+                    <span style={{ display: 'block', fontWeight: 700, color: 'var(--rT)' }}>Your account is suspended</span>
+                    {profile?.suspendReason && (
+                      <span style={{ display: 'block', marginTop: 6, fontSize: 15, overflowWrap: 'anywhere' }}>
+                        <span style={{ fontWeight: 600 }}>Reason:</span> {profile.suspendReason}
+                      </span>
+                    )}
+                    <span style={{ display: 'block', marginTop: 6, fontSize: 15, fontWeight: 600 }}>
+                      Please contact EG Admin to restore access.
                     </span>
-                  )}
-                </>
+                  </span>
+                </span>
               ) : !summaryReady ? (
                 ' '
               ) : (
@@ -500,7 +524,7 @@ export default function ClientDashboard() {
               <Link to="/client/agreement" className="btn bp">
                 Review and sign <ArrowRight />
               </Link>
-            ) : owes || suspended ? (
+            ) : suspended && !invoicesOpen ? null : owes || suspended ? (
               <Link to="/client/invoices" className="btn bp">
                 View invoices <ArrowRight />
               </Link>

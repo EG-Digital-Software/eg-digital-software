@@ -235,6 +235,8 @@ export interface ClientProfile {
   accountStatusEffective?: string | null;
   /** Reason the admin (or the overdue-payment check) gave for the current suspension. */
   suspendReason?: string | null;
+  /** True when the suspension is the automatic overdue-payment one — Invoices stay open then. */
+  suspendedForPayment?: boolean;
   addresses?: Address[];
   directors?: Director[];
   documents?: CustomerDocument[];

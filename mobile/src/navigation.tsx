@@ -35,7 +35,8 @@ import ProfileScreen from './screens/ProfileScreen';
 import NotificationsScreen from './screens/NotificationsScreen';
 import { lockWhenSuspended } from './screens/SuspendedLock';
 
-// Suspended account: everything but Overview, Invoices, Profile and Notifications is locked.
+// Suspended account: everything but Overview, Profile and Notifications is locked
+// (Invoices stay open when the suspension is for an overdue payment).
 const TasksLocked = lockWhenSuspended(TasksScreen, 'Tasks');
 const TaskDetailLocked = lockWhenSuspended(TaskDetailScreen, 'Task');
 const ChatsLocked = lockWhenSuspended(ChatsScreen, 'Chats');
@@ -44,6 +45,7 @@ const AgreementsLocked = lockWhenSuspended(AgreementsScreen, 'Agreements');
 const AgreementViewerLocked = lockWhenSuspended(AgreementViewerScreen, 'Agreement');
 const ProductsLocked = lockWhenSuspended(ProductsScreen, 'Products');
 const CompanyLocked = lockWhenSuspended(CompanyScreen, 'Company');
+const InvoicesLocked = lockWhenSuspended(InvoicesScreen, 'Invoices', { openForPayment: true });
 
 const Root = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -237,7 +239,7 @@ export default function Navigation() {
             <Root.Screen name="AgreementPreview" component={AgreementViewerLocked} />
             <Root.Screen name="Notifications" component={NotificationsScreen} />
             <Root.Screen name="Products" component={ProductsLocked} />
-            <Root.Screen name="Invoices" component={InvoicesScreen} />
+            <Root.Screen name="Invoices" component={InvoicesLocked} />
             <Root.Screen name="Company" component={CompanyLocked} />
             <Root.Screen name="Profile" component={ProfileScreen} />
           </>

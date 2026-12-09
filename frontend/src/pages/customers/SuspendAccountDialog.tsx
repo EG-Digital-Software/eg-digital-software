@@ -8,7 +8,7 @@ const MAX = 500;
 
 /**
  * Admin "Suspend account": asks for the reason, which the customer then sees on
- * their portal Overview. Suspending locks every portal tab except Overview and Invoices.
+ * their portal Overview. Suspending locks every portal tab except the Overview (Invoices included).
  */
 export function SuspendAccountDialog({
   open,
@@ -36,7 +36,7 @@ export function SuspendAccountDialog({
         <DialogHeader>
           <DialogTitle>Suspend this account?</DialogTitle>
           <DialogDescription>
-            {customerName} will only see the Overview and Invoices in their portal. Every other tab stays locked until you set
+            {customerName} will only see the Overview in their portal. Every other tab stays locked until you set
             the account to trial or renew it.
           </DialogDescription>
         </DialogHeader>
