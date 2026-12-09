@@ -4,6 +4,8 @@ import {
   CustomerAccountStatus,
   AddressType,
   LicenceStatus,
+  ActivityAction,
+  Role,
 } from '@prisma/client';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -1520,6 +1522,83 @@ export async function renewAccount(clientId: string, months: number) {
     data: { accountStatus: CustomerAccountStatus.ACTIVE, accountRenewedUntil: until },
     select: { id: true, clientId: true, accountStatus: true, accountRenewedUntil: true },
   });
+}
+
+// ─── Suspend / Trial ──────────────────────────────────────
+// Admin "Suspend account" / "Set to trial": pins the account's standing. A
+// suspended client sees only the Overview and their Invoices until an admin
+// sets the account back to Trial or renews it (Active). Only the status
+// changes — the renewal date and every other field stay as they are.
+// The suspension reason the admin types is kept on the activity-log entry for
+// that change (no extra column) and shown on the client's Overview.
+
+export type ManualAccountStatus = 'SUSPENDED' | 'ACTIVE_TRIAL';
+export const SUSPEND_REASON_MAX = 500;
+
+export async function setAccountStatus(
+  clientId: string,
+  status: ManualAccountStatus,
+  reason: unknown,
+  actor: { userId?: string; userType?: Role }
+) {
+  if (status !== 'SUSPENDED' && status !== 'ACTIVE_TRIAL') {
+    throw ApiError.badRequest('Status must be SUSPENDED or ACTIVE_TRIAL');
+  }
+  const text = typeof reason === 'string' ? reason.trim() : '';
+  if (status === 'SUSPENDED' && !text) throw ApiError.badRequest('Enter a reason for the suspension');
+  if (text.length > SUSPEND_REASON_MAX) {
+    throw ApiError.badRequest(`Keep the reason under ${SUSPEND_REASON_MAX} characters`);
+  }
+  const customer = await prisma.customer.findUnique({
+    where: { clientId },
+    select: { id: true, accountStatus: true },
+  });
+  if (!customer) throw ApiError.notFound('Customer not found');
+  const next = CustomerAccountStatus[status];
+  const [updated] = await prisma.$transaction([
+    prisma.customer.update({
+      where: { id: customer.id },
+      data: { accountStatus: next },
+      select: { id: true, clientId: true, accountStatus: true, accountRenewedUntil: true },
+    }),
+    // Recorded from → to so Account History shows the change; a suspension
+    // also carries its reason (re-suspending with a new reason is logged too).
+    ...(customer.accountStatus !== next || status === 'SUSPENDED'
+      ? [
+          prisma.activityLog.create({
+            data: {
+              userId: actor.userId,
+              userType: actor.userType,
+              action: ActivityAction.CUSTOMER_UPDATED,
+              entityType: 'Customer',
+              entityId: customer.id,
+              metadata: {
+                statusFrom: customer.accountStatus,
+                statusTo: next,
+                ...(status === 'SUSPENDED' ? { suspendReason: text } : {}),
+              },
+            },
+          }),
+        ]
+      : []),
+  ]);
+  return updated;
+}
+
+/** Reason the admin gave for the account's latest suspension, if any. */
+export async function latestSuspendReason(customerId: string): Promise<string | null> {
+  const log = await prisma.activityLog.findFirst({
+    where: {
+      entityType: 'Customer',
+      entityId: customerId,
+      action: ActivityAction.CUSTOMER_UPDATED,
+      metadata: { path: ['statusTo'], equals: CustomerAccountStatus.SUSPENDED },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { metadata: true },
+  });
+  const meta = log?.metadata as { suspendReason?: unknown } | null | undefined;
+  return typeof meta?.suspendReason === 'string' && meta.suspendReason ? meta.suspendReason : null;
 }
 
 export async function deleteDocument(clientId: string, documentId: string) {

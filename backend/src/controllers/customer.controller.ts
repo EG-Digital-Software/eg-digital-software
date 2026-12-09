@@ -29,7 +29,9 @@ export const nextClientId = asyncHandler(async (_req: Request, res: Response) =>
 
 export const getOne = asyncHandler(async (req: Request, res: Response) => {
   const customer = await customerService.getCustomerByClientId(req.params.clientId);
-  return ok(res, customer);
+  const suspendReason =
+    customer.accountStatus === 'SUSPENDED' ? await customerService.latestSuspendReason(customer.id) : null;
+  return ok(res, { ...customer, suspendReason });
 });
 
 /** Issue an impersonation session for this client's portal — read-only unless `mode: 'edit'`. */
@@ -252,6 +254,15 @@ export const remove = asyncHandler(async (req: Request, res: Response) => {
 /** The customer's Account History timeline, newest first. */
 export const history = asyncHandler(async (req: Request, res: Response) => {
   return ok(res, await getCustomerHistory(req.params.clientId));
+});
+
+/** Admin "Suspend account" / "Set to trial". Body: { status: 'SUSPENDED' | 'ACTIVE_TRIAL', reason? }. */
+export const setAccountStatus = asyncHandler(async (req: Request, res: Response) => {
+  const customer = await customerService.setAccountStatus(req.params.clientId, req.body?.status, req.body?.reason, {
+    userId: req.user?.sub,
+    userType: req.user?.role,
+  });
+  return ok(res, customer, customer.accountStatus === 'SUSPENDED' ? 'Account suspended' : 'Account set to trial');
 });
 
 /** Admin "Renew account": make the account ACTIVE for the chosen number of months. */

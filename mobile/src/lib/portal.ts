@@ -13,6 +13,14 @@ export function useProfile() {
   return useQuery({ queryKey: ['profile', scopeKey], queryFn: portalApi.profile, enabled: !!api, refetchInterval: 15_000 });
 }
 
+/** Suspended account: only Overview and Invoices stay open (the API refuses the rest). */
+export function useSuspension() {
+  const profile = useProfile();
+  const p = profile.data;
+  const suspended = (p?.accountStatusEffective ?? p?.accountStatus) === 'SUSPENDED';
+  return { suspended, reason: suspended ? (p?.suspendReason ?? null) : null };
+}
+
 export function useDashboard() {
   const { scopeKey, api } = useScope();
   return useQuery({ queryKey: ['dashboard', scopeKey], queryFn: portalApi.dashboard, enabled: !!api, refetchInterval: 60_000 });

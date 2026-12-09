@@ -5,7 +5,8 @@ import { errorMessage } from '../api/client';
 import { useQuery } from '@tanstack/react-query';
 import { portalApi, type InvoiceFilter } from '../api/portal';
 import type { Invoice } from '../api/types';
-import { addressLine, fmtDate, money, prettyEnum, useDashboard, useInvoices, useProfile } from '../lib/portal';
+import { addressLine, fmtDate, money, prettyEnum, useDashboard, useInvoices, useProfile, useSuspension } from '../lib/portal';
+import { SuspendedNotice } from './SuspendedLock';
 import { Btn, Card, Chips, EmptyCard, ErrorBox, KV, Loading, Muted, Pill, Screen, SectionHead, Sheet, Steps, T, type PillKind } from '../ui';
 import { colors } from '../theme';
 
@@ -32,6 +33,7 @@ export default function InvoicesScreen() {
   const invoices = useInvoices(filter);
   const dash = useDashboard().data;
   const p = useProfile().data;
+  const suspension = useSuspension();
 
   const list = invoices.data ?? [];
   const billing = p?.addresses?.find((a) => a.type === 'BILLING') ?? p?.addresses?.find((a) => a.type === 'PRINCIPAL');
@@ -40,6 +42,14 @@ export default function InvoicesScreen() {
 
   return (
     <Screen title="Invoices" back refreshing={invoices.isRefetching} onRefresh={() => void invoices.refetch()}>
+      {suspension.suspended ? (
+        <View style={{ marginBottom: 12 }}>
+          <SuspendedNotice
+            reason={suspension.reason}
+            note="Note: after payment, please contact EG Admin to restore full access to your app."
+          />
+        </View>
+      ) : null}
       <Chips<InvoiceFilter>
         value={filter}
         onChange={setFilter}

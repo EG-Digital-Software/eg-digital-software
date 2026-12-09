@@ -8,6 +8,7 @@ import { PayNowDialog } from '@/components/invoice/PayNowDialog';
 import { LoadingBlock, ErrorState } from '@/components/shared/states';
 import { LIVE_INVOICE_QUERY } from '@/lib/queryClient';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { SuspendedInvoiceNotice } from '@/components/layout/ClientSuspendedGate';
 
 export default function ClientInvoiceDetail() {
   const { id } = useParams();
@@ -27,6 +28,7 @@ export default function ClientInvoiceDetail() {
 
   return (
     <div className="ec-page">
+      <SuspendedInvoiceNotice />
       <div
         className="up print:hidden"
         style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}

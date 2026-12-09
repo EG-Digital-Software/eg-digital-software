@@ -134,6 +134,9 @@ export const customerApi = {
       .data.data,
   renew: async (clientId: string, months: number) =>
     (await api.post<ApiEnvelope<Pick<Customer, 'id' | 'clientId' | 'accountStatus' | 'accountRenewedUntil'>>>(`/customers/${clientId}/renew`, { months })).data.data,
+  /** Admin "Suspend account" / "Set to trial". */
+  setAccountStatus: async (clientId: string, status: 'SUSPENDED' | 'ACTIVE_TRIAL', reason?: string) =>
+    (await api.post<ApiEnvelope<Pick<Customer, 'id' | 'clientId' | 'accountStatus' | 'accountRenewedUntil'>>>(`/customers/${clientId}/account-status`, { status, reason })).data.data,
   archive: async (clientId: string) => (await api.delete(`/customers/${clientId}`)).data,
   remove: async (clientId: string) =>
     (await api.delete(`/customers/${clientId}/permanent`)).data,

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
-import { Role } from '@prisma/client';
+import { CustomerAccountStatus, Role } from '@prisma/client';
+import { prisma } from '../config/prisma.js';
+import { resolveCustomerId } from '../services/client.service.js';
 import * as ctrl from '../controllers/client.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -21,6 +23,24 @@ router.use((req, _res, next) => {
     return next(ApiError.forbidden('Read-only: you are viewing this portal as an admin'));
   }
   next();
+});
+
+// A suspended account sees only its Overview and Invoices: the portal locks
+// every other tab, and the API refuses everything except what those read.
+const SUSPENDED_OPEN = new Set(['/profile', '/dashboard', '/invoices', '/products']);
+const suspendedOpen = (path: string) => SUSPENDED_OPEN.has(path) || /^\/invoices\/[^/]+$/.test(path);
+router.use(async (req, _res, next) => {
+  try {
+    if (req.method === 'GET' && suspendedOpen(req.path)) return next();
+    const customerId = req.user?.cid ?? (await resolveCustomerId(req.user!.sub));
+    const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { accountStatus: true } });
+    if (customer?.accountStatus === CustomerAccountStatus.SUSPENDED) {
+      return next(ApiError.forbidden('Your account is suspended. Please contact EG admin.'));
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Signed agreement uploads: no size cap — the filled + flattened PDF is stored raw.

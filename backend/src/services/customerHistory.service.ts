@@ -156,8 +156,16 @@ export async function getCustomerHistory(
         id: `log-${l.id}`,
         at: l.createdAt,
         kind: 'account',
-        title: `Status changed to ${STATUS_LABEL[to]}`,
-        detail: from ? `Was ${STATUS_LABEL[from]}` : null,
+        title:
+          meta.autoSuspended === true
+            ? 'Suspended automatically — payment overdue'
+            : meta.autoRestored === true
+              ? `${STATUS_LABEL[to]} again — overdue invoices paid`
+              : `Status changed to ${STATUS_LABEL[to]}`,
+        detail:
+          [from ? `Was ${STATUS_LABEL[from]}` : null, typeof meta.suspendReason === 'string' && meta.suspendReason ? `Reason: ${meta.suspendReason}` : null]
+            .filter(Boolean)
+            .join(' · ') || null,
       });
     }
   }

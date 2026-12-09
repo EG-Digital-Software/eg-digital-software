@@ -26,12 +26,15 @@ import {
   SquarePen,
   RefreshCw,
   PenLine,
+  Ban,
+  Hourglass,
 } from 'lucide-react';
 import { adminApi, customerApi, productApi } from '@/api/resources';
 import { useAuth } from '@/store/auth';
 import { useStaffAccess } from '@/lib/staffAccess';
 import { AgreementViewDialog } from '@/components/shared/AgreementViewDialog';
 import { RenewAccountDialog } from './RenewAccountDialog';
+import { SuspendAccountDialog } from './SuspendAccountDialog';
 import { AccountHistoryTab } from './AccountHistoryTab';
 import { adminTaskApi } from '@/api/tasks';
 import { TaskBoard } from '@/components/tasks/TaskBoard';
@@ -514,6 +517,19 @@ export default function CustomerDetailPage() {
   const [tab, setTab] = useState('overview');
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [renewOpen, setRenewOpen] = useState(false);
+  // Suspend / Trial confirmation — which status the admin is about to set.
+  const [statusConfirm, setStatusConfirm] = useState<'SUSPENDED' | 'ACTIVE_TRIAL' | null>(null);
+  const setStatus = useMutation({
+    mutationFn: ({ status, reason }: { status: 'SUSPENDED' | 'ACTIVE_TRIAL'; reason?: string }) =>
+      customerApi.setAccountStatus(clientId!, status, reason),
+    onSuccess: (_res, { status }) => {
+      toast.success(status === 'SUSPENDED' ? 'Account suspended' : 'Account set to trial');
+      setStatusConfirm(null);
+      qcRoot.invalidateQueries({ queryKey: ['customers'] });
+      refetch();
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, 'Could not change the account status')),
+  });
 
   if (isLoading) return <LoadingBlock label="Loading customer…" />;
   if (isError || !c) return <ErrorState onRetry={refetch} />;
@@ -656,12 +672,42 @@ export default function CustomerDetailPage() {
           <div className="flex shrink-0 flex-wrap items-start gap-3 sm:flex-nowrap">
           {canManage && (
             <div className="flex flex-col items-stretch gap-1">
+              <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn bg" onClick={() => setRenewOpen(true)}>
                 <RefreshCw /> Renew account
               </button>
+              <button
+                type="button"
+                className="btn bg"
+                disabled={c.accountStatus === 'ACTIVE_TRIAL' || setStatus.isPending}
+                onClick={() => setStatusConfirm('ACTIVE_TRIAL')}
+                title={c.accountStatus === 'ACTIVE_TRIAL' ? 'The account is already on trial' : 'Set the account to Active-Trial'}
+              >
+                <Hourglass /> Set to trial
+              </button>
+              <button
+                type="button"
+                className="btn bg"
+                style={{ color: 'var(--rT)' }}
+                disabled={c.accountStatus === 'SUSPENDED' || setStatus.isPending}
+                onClick={() => setStatusConfirm('SUSPENDED')}
+                title={
+                  c.accountStatus === 'SUSPENDED'
+                    ? 'The account is already suspended — renew it or set it to trial to restore access'
+                    : 'Suspend the account: the customer will only see the Overview and Invoices'
+                }
+              >
+                <Ban /> Suspend account
+              </button>
+              </div>
               {c.accountRenewedUntil && new Date(c.accountRenewedUntil) > new Date() && (
-                <p className="muted text-center" style={{ fontSize: 12 }}>
+                <p className="muted" style={{ fontSize: 12 }}>
                   Renewed until {formatDate(c.accountRenewedUntil)}
+                </p>
+              )}
+              {c.accountStatus === 'SUSPENDED' && c.suspendReason && (
+                <p className="muted" style={{ fontSize: 12, maxWidth: 420, overflowWrap: 'anywhere' }}>
+                  <span style={{ color: 'var(--rT)', fontWeight: 600 }}>Suspended:</span> {c.suspendReason}
                 </p>
               )}
             </div>
@@ -688,6 +734,25 @@ export default function CustomerDetailPage() {
         </div>
       </section>
       <RenewAccountDialog customer={c} open={renewOpen} onOpenChange={setRenewOpen} />
+      <ConfirmDialog
+        open={statusConfirm === 'ACTIVE_TRIAL'}
+        onOpenChange={(v) => !v && setStatusConfirm(null)}
+        title="Set this account to trial?"
+        description={`${customerName(c)} will be set to Active-Trial and gets full access to their portal.`}
+        confirmLabel="Set to trial"
+        loading={setStatus.isPending}
+        onConfirm={() => setStatus.mutate({ status: 'ACTIVE_TRIAL' })}
+      />
+      {/* Mounted only while open, so the reason box starts empty each time. */}
+      {statusConfirm === 'SUSPENDED' && (
+        <SuspendAccountDialog
+          open
+          onOpenChange={(v) => !v && setStatusConfirm(null)}
+          customerName={customerName(c)}
+          loading={setStatus.isPending}
+          onConfirm={(reason) => setStatus.mutate({ status: 'SUSPENDED', reason })}
+        />
+      )}
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>

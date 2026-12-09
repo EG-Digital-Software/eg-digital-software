@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useScope } from '../context/ScopeContext';
+import { portalApi } from '../api/portal';
 import { CHAT_POLL_MS, LIST_POLL_MS } from '../config';
 import type { Task, TaskBoard } from '../api/types';
 
@@ -16,10 +17,20 @@ export type BoardTask = Task & { groupName: string };
 
 export function useBoard() {
   const { api, scopeKey } = useScope();
+  // A suspended client account's tasks are locked (the API refuses them). Only
+  // the client portal has a profile — an admin's board (TaskScope) skips this.
+  const clientScope = scopeKey.startsWith('client:');
+  const profile = useQuery({
+    queryKey: ['profile', scopeKey],
+    queryFn: portalApi.profile,
+    enabled: !!api && clientScope,
+  });
+  const suspended =
+    clientScope && (profile.data?.accountStatusEffective ?? profile.data?.accountStatus) === 'SUSPENDED';
   const q = useQuery({
     queryKey: ['board', scopeKey],
     queryFn: () => api!.board(),
-    enabled: !!api,
+    enabled: !!api && !suspended,
     refetchInterval: LIST_POLL_MS,
   });
   const tasks = useMemo<BoardTask[]>(

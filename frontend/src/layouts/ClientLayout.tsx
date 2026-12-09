@@ -7,6 +7,7 @@ import { CLIENT_TASK_SUMMARY_KEY, useClientTaskActivity } from '@/lib/taskSeen';
 import { PortalShell } from '@/components/layout/PortalShell';
 import { needsSignature } from '@/lib/agreements';
 import { canSeePreview, PREVIEW_LOCKED_REASON } from '@/lib/clientPreview';
+import { SUSPENDED_LOCKED_REASON } from '@/components/layout/ClientSuspendedGate';
 
 // Account status → label + dot shown in the account menu.
 const ACCOUNT_STATUS: Record<string, { label: string; dot: string }> = {
@@ -20,9 +21,10 @@ export function ClientLayout() {
   const { data: profile } = useQuery({ queryKey: ['client', 'profile'], queryFn: clientApi.profile });
   const acctStatus = profile?.accountStatusEffective ?? profile?.accountStatus;
   const status = (acctStatus && ACCOUNT_STATUS[acctStatus]) ?? undefined;
-  // A suspended account loses access to Tasks — the nav item is locked and the
-  // page itself refuses to render the board (see ClientTasksPage).
+  // A suspended account sees only Overview and Invoices: every other nav item is locked
+  // and the routes show a lock screen (see ClientSuspendedGate).
   const suspended = acctStatus === 'SUSPENDED';
+  const suspendLock = suspended ? SUSPENDED_LOCKED_REASON : undefined;
   // Red dot on Tasks while any task has activity this user hasn't opened.
   const tasksDot = useClientTaskActivity(!!profile && !suspended);
   const { data: tasks } = useQuery({
@@ -35,8 +37,8 @@ export function ClientLayout() {
   // Completed tasks still waiting for a star review.
   // Feedback & Vault are preview sections — open only for the demo client.
   const preview = canSeePreview(profile?.clientId);
-  const previewLock = profile && !preview ? PREVIEW_LOCKED_REASON : undefined;
-  const { data: feedback } = useQuery({ queryKey: ['client', 'feedback'], queryFn: feedbackApi.client, enabled: preview });
+  const previewLock = suspendLock ?? (profile && !preview ? PREVIEW_LOCKED_REASON : undefined);
+  const { data: feedback } = useQuery({ queryKey: ['client', 'feedback'], queryFn: feedbackApi.client, enabled: preview && !!profile && !suspended });
   const toReview = feedback?.ready.length ?? 0;
   const accountName = profile?.companyName?.trim() || profile?.contactPerson?.trim() || undefined;
   const country = profile?.registrationCountry
@@ -69,7 +71,7 @@ export function ClientLayout() {
       }
       nav={[
         { to: '/client/dashboard', label: 'Overview', icon: Home },
-        { to: '/client/licences', label: 'Products', icon: Box },
+        { to: '/client/licences', label: 'Products', icon: Box, lockedReason: suspendLock },
         { to: '/client/invoices', label: 'Invoices', icon: ReceiptText },
         {
           to: '/client/tasks',
@@ -77,13 +79,11 @@ export function ClientLayout() {
           icon: ListChecks,
           count: openTasks,
           activity: tasksDot,
-          lockedReason: suspended
-            ? 'Tasks are locked while your account is suspended. Please contact your account manager.'
-            : undefined,
+          lockedReason: suspendLock,
         },
-        { to: '/client/agreement', label: 'Agreements', icon: FileSignature, count: toSign, countTone: 'orange' },
+        { to: '/client/agreement', label: 'Agreements', icon: FileSignature, count: toSign, countTone: 'orange', lockedReason: suspendLock },
         { to: '/client/feedback', label: 'Feedback', icon: MessageSquareHeart, count: toReview, countTone: 'orange', lockedReason: previewLock },
-        { to: '/client/details', label: 'Company', icon: Building2 },
+        { to: '/client/details', label: 'Company', icon: Building2, lockedReason: suspendLock },
         { to: '/client/vault', label: 'Vault', icon: Vault, lockedReason: previewLock },
       ]}
       menuStatus={

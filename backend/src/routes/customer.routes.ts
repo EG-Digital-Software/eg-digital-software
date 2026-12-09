@@ -53,6 +53,8 @@ router.get('/:clientId', ctrl.getOne);
 router.post('/:clientId/impersonate', adminOnly, ctrl.impersonate);
 // Renew the account (ACTIVE for N months). Body: { months: 1-60 }.
 router.post('/:clientId/renew', overview, ctrl.renewAccount);
+// Suspend the account or set it to trial. Body: { status: 'SUSPENDED' | 'ACTIVE_TRIAL' }.
+router.post('/:clientId/account-status', overview, ctrl.setAccountStatus);
 // Reveal the customer's portal password (admin-only, like every route here).
 // Agreement Document uploads (admin-only, like every route here).
 router.post('/:clientId/documents', agreement, docUpload.single('file'), ctrl.uploadDocument);

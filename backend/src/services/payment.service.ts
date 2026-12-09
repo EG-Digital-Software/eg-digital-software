@@ -7,6 +7,7 @@ import { round2, D } from '../utils/money.js';
 import { logActivity } from './activity.service.js';
 import { notifySuperAdmins } from './notification.service.js';
 import { logger } from '../config/logger.js';
+import { liftOverdueSuspension } from './overdueSuspension.service.js';
 import { getPaymentSettings, getPaymentSettingsWithSecrets } from './settings.service.js';
 import * as worldline from './payments/worldline.js';
 import type { PageQuery } from '../utils/http.js';
@@ -130,7 +131,7 @@ export async function recordPayment(input: {
   transactionId?: string;
   status?: PaymentStatus;
 }) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const invoice = await tx.invoice.findUnique({ where: { id: input.invoiceId } });
     if (!invoice) throw ApiError.notFound('Invoice not found');
 
@@ -155,8 +156,13 @@ export async function recordPayment(input: {
       ({ invoiceStatus, amountPaid } = await creditInvoice(tx, invoice, input.amount));
     }
 
-    return { payment, invoiceStatus, amountPaid: amountPaid as Prisma.Decimal };
+    return { payment, invoiceStatus, amountPaid: amountPaid as Prisma.Decimal, customerId: invoice.customerId };
   });
+  // Paid in full: an account suspended for overdue payment goes back to Active
+  // once nothing else is overdue.
+  if (result.invoiceStatus === InvoiceStatus.PAID) await liftOverdueSuspension(result.customerId);
+  const { customerId: _customerId, ...rest } = result;
+  return rest;
 }
 
 /**

@@ -2,6 +2,7 @@ import { InvoiceStatus } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { logger } from '../config/logger.js';
 import { D } from '../utils/money.js';
+import { suspendOverdueCustomers } from './overdueSuspension.service.js';
 
 function startOfToday(): Date {
   const d = new Date();
@@ -32,6 +33,7 @@ export interface OverdueResult {
   markedOverdue: number;
   overdueTotal: number;
   notificationsCreated: number;
+  accountsSuspended: number;
 }
 
 /**
@@ -41,7 +43,7 @@ export interface OverdueResult {
  * Safe to run more than once a day — duplicate notifications are suppressed.
  */
 export async function runInvoiceOverdueSweep(): Promise<OverdueResult> {
-  const result: OverdueResult = { markedOverdue: 0, overdueTotal: 0, notificationsCreated: 0 };
+  const result: OverdueResult = { markedOverdue: 0, overdueTotal: 0, notificationsCreated: 0, accountsSuspended: 0 };
 
   // ── 1. Flip newly-overdue invoices ─────────────────────
   // Anything due before today that still carries a balance.
@@ -73,6 +75,11 @@ export async function runInvoiceOverdueSweep(): Promise<OverdueResult> {
     },
   });
   result.overdueTotal = overdue.length;
+
+  // ── 2b. Payment term crossed → suspend the account ─────
+  // The client then sees only Overview and Invoices until the overdue invoices
+  // are paid (the account goes back to Active on its own — see overdueSuspension).
+  result.accountsSuspended = await suspendOverdueCustomers(overdue);
 
   if (overdue.length === 0) {
     logger.info({ ...result }, 'Invoice overdue sweep: nothing outstanding');

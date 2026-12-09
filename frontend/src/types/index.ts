@@ -191,6 +191,8 @@ export interface Customer {
   accountStatusEffective?: AccountStatus;
   /** Admin renewal end — the account reads as ACTIVE until then. */
   accountRenewedUntil?: string | null;
+  /** Reason the admin gave for the current suspension (only while SUSPENDED). */
+  suspendReason?: string | null;
   createdAt: string;
   addresses?: Address[];
   directors?: Director[];

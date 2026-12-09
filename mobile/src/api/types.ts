@@ -233,6 +233,8 @@ export interface ClientProfile {
   invoicingTerm?: string | null;
   accountStatus?: string | null;
   accountStatusEffective?: string | null;
+  /** Reason the admin (or the overdue-payment check) gave for the current suspension. */
+  suspendReason?: string | null;
   addresses?: Address[];
   directors?: Director[];
   documents?: CustomerDocument[];

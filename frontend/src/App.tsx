@@ -6,6 +6,7 @@ import { RequireTab, AdminHome } from '@/routes/RequireTab';
 import { AdminLayout } from '@/layouts/AdminLayout';
 import { ClientLayout } from '@/layouts/ClientLayout';
 import { ClientPreviewGate } from '@/components/layout/ClientPreviewGate';
+import { ClientSuspendedGate } from '@/components/layout/ClientSuspendedGate';
 import { EmployeeLayout } from '@/layouts/EmployeeLayout';
 import { TooltipProvider } from '@/components/ui/misc';
 import { LoadingBlock } from '@/components/shared/states';
@@ -107,14 +108,17 @@ export default function App() {
                 <Route path="dashboard" element={<ClientDashboard />} />
                 <Route path="invoices" element={<ClientInvoicesPage />} />
                 <Route path="invoices/:id" element={<ClientInvoiceDetail />} />
-                <Route path="tasks" element={<ClientTasksPage />} />
-                <Route path="licences" element={<ClientLicencesPage />} />
-                <Route path="details" element={<ClientDetailsPage />} />
-                <Route path="agreement" element={<ClientAgreementPage />} />
-                <Route element={<ClientPreviewGate />}>
-                  <Route path="vault" element={<ClientVaultPage />} />
-                  <Route path="feedback" element={<ClientFeedbackPage />} />
-                  <Route path="feedback/testimonial" element={<ShareTestimonialPage />} />
+                {/* Suspended account: everything but Overview and Invoices is locked. */}
+                <Route element={<ClientSuspendedGate />}>
+                  <Route path="tasks" element={<ClientTasksPage />} />
+                  <Route path="licences" element={<ClientLicencesPage />} />
+                  <Route path="details" element={<ClientDetailsPage />} />
+                  <Route path="agreement" element={<ClientAgreementPage />} />
+                  <Route element={<ClientPreviewGate />}>
+                    <Route path="vault" element={<ClientVaultPage />} />
+                    <Route path="feedback" element={<ClientFeedbackPage />} />
+                    <Route path="feedback/testimonial" element={<ShareTestimonialPage />} />
+                  </Route>
                 </Route>
                 <Route path="account" element={<AccountPage />} />
               </Route>

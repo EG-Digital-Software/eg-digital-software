@@ -79,8 +79,15 @@ export default function ClientDashboard() {
   // Captured once per mount so renders stay pure.
   const [now] = useState(() => Date.now());
   const [renAll, setRenAll] = useState(false);
+  const profileQ = useQuery({ queryKey: ['client', 'profile'], queryFn: clientApi.profile });
   const dashQ = useQuery({ queryKey: ['client', 'dashboard'], queryFn: clientApi.dashboard });
-  const tasksQ = useQuery({ queryKey: CLIENT_TASK_SUMMARY_KEY, queryFn: clientApi.taskSummary });
+  // A suspended account's tasks are locked (the API refuses them too).
+  const profileStatus = profileQ.data?.accountStatusEffective ?? profileQ.data?.accountStatus;
+  const tasksQ = useQuery({
+    queryKey: CLIENT_TASK_SUMMARY_KEY,
+    queryFn: clientApi.taskSummary,
+    enabled: !!profileQ.data && profileStatus !== 'SUSPENDED',
+  });
   const invQ = useQuery({
     // Unpaid invoices re-price live when products change — always show the latest.
     ...LIVE_INVOICE_QUERY,
@@ -88,7 +95,6 @@ export default function ClientDashboard() {
     queryFn: () => clientApi.invoices({ pageSize: 5 }),
   });
   const prodQ = useQuery({ queryKey: ['client', 'products'], queryFn: () => clientApi.products() });
-  const profileQ = useQuery({ queryKey: ['client', 'profile'], queryFn: clientApi.profile });
 
   const d = dashQ.data;
   const profile = profileQ.data;
@@ -453,7 +459,14 @@ export default function ClientDashboard() {
             <span className="eyebrow">Account summary</span>
             <p style={{ margin: '8px 0 0', fontSize: 17, lineHeight: 1.55, color: 'var(--fg)' }}>
               {suspended ? (
-                'Your account is suspended — please contact your account manager.'
+                <>
+                  Your account is suspended. Please contact EG admin to restore access.
+                  {profile?.suspendReason && (
+                    <span style={{ display: 'block', marginTop: 10, fontSize: 15, overflowWrap: 'anywhere' }}>
+                      <span style={{ fontWeight: 600, color: 'var(--rT)' }}>Reason:</span> {profile.suspendReason}
+                    </span>
+                  )}
+                </>
               ) : !summaryReady ? (
                 ' '
               ) : (
@@ -483,7 +496,7 @@ export default function ClientDashboard() {
             )}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
-            {toSign.length > 0 ? (
+            {!suspended && toSign.length > 0 ? (
               <Link to="/client/agreement" className="btn bp">
                 Review and sign <ArrowRight />
               </Link>
@@ -528,9 +541,11 @@ export default function ClientDashboard() {
                   <span className="chip c-ok">{ren.bLater} later</span>
                 </div>
               </div>
-              <Link to="/client/licences" className="btn bg" style={{ minHeight: 40, fontSize: 13 }}>
-                Manage plan →
-              </Link>
+              {!suspended && (
+                <Link to="/client/licences" className="btn bg" style={{ minHeight: 40, fontSize: 13 }}>
+                  Manage plan →
+                </Link>
+              )}
             </div>
             <div className="gantt" style={{ marginTop: 22 }}>
               <div className="g-axis">

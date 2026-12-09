@@ -20,7 +20,9 @@ import {
   useDashboard,
   useProducts,
   useProfile,
+  useSuspension,
 } from '../lib/portal';
+import { SuspendedNotice } from './SuspendedLock';
 import { Avatar, Bar, Btn, Card, Eyebrow, Muted, Pill, Screen, SectionHead, T, type IconName } from '../ui';
 import { colors } from '../theme';
 
@@ -31,6 +33,7 @@ export default function OverviewScreen() {
   const dash = useDashboard();
   const products = useProducts();
   const board = useBoard();
+  const suspension = useSuspension();
   useSeenVersion();
 
   const p = profile.data;
@@ -74,7 +77,16 @@ export default function OverviewScreen() {
         Your time {clockIn()} · Melbourne {clockIn(HOME_TZ)}
       </Muted>
 
+      {/* Suspended: the reason, and only Invoices stays open */}
+      {suspension.suspended ? (
+        <View style={{ marginTop: 16, gap: 10 }}>
+          <SuspendedNotice reason={suspension.reason} />
+          <Btn title="View invoices" onPress={() => nav.navigate('Invoices')} />
+        </View>
+      ) : null}
+
       {/* Account summary */}
+      {suspension.suspended ? null : (
       <Card style={{ marginTop: 16, padding: 16, paddingLeft: 20, overflow: 'hidden' }}>
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.green2 }} />
         <Eyebrow>Account summary</Eyebrow>
@@ -100,6 +112,7 @@ export default function OverviewScreen() {
           <Btn title="View tasks" onPress={() => go('Tasks')} />
         )}
       </Card>
+      )}
 
       {/* Quick actions */}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>

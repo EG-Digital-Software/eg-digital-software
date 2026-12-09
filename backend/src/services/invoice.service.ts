@@ -15,6 +15,7 @@ import { buildInvoiceEmail } from './email/invoiceEmail.js';
 import { getOrganisationSettings, getPublicPaymentSettings } from './settings.service.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { liftOverdueSuspension } from './overdueSuspension.service.js';
 
 interface ListParams extends PageQuery {
   search?: string;
@@ -853,7 +854,13 @@ export async function updateInvoice(id: string, input: UpdateInput) {
 
 export async function updateStatus(id: string, status: InvoiceStatus) {
   await prisma.invoice.findUniqueOrThrow({ where: { id } });
-  return prisma.invoice.update({ where: { id }, data: { status } });
+  const invoice = await prisma.invoice.update({ where: { id }, data: { status } });
+  // Paid / cancelled: an account suspended for overdue payment goes back to
+  // Active once nothing else is overdue.
+  if (status === InvoiceStatus.PAID || status === InvoiceStatus.CANCELLED) {
+    await liftOverdueSuspension(invoice.customerId);
+  }
+  return invoice;
 }
 
 /**

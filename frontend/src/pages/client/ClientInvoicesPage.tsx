@@ -10,6 +10,7 @@ import { EmptyState, ErrorState } from '@/components/shared/states';
 import { formatCurrency, formatDate, daysOverdue } from '@/lib/utils';
 import { LIVE_INVOICE_QUERY } from '@/lib/queryClient';
 import { useClientPortal } from '@/components/client/portalContext';
+import { SuspendedInvoiceNotice } from '@/components/layout/ClientSuspendedGate';
 import type { Address, InvoiceStatus } from '@/types';
 
 type Tab = 'all' | 'outstanding' | 'paid' | 'overdue';
@@ -75,6 +76,7 @@ export default function ClientInvoicesPage() {
 
   return (
     <div className="ec-page">
+      <SuspendedInvoiceNotice />
       <div className="up">
         <div className="eyebrow">Billing</div>
         <h1 className="disp ec-h1">Invoices</h1>

@@ -33,6 +33,17 @@ import InvoicesScreen from './screens/InvoicesScreen';
 import CompanyScreen from './screens/CompanyScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import NotificationsScreen from './screens/NotificationsScreen';
+import { lockWhenSuspended } from './screens/SuspendedLock';
+
+// Suspended account: everything but Overview, Invoices, Profile and Notifications is locked.
+const TasksLocked = lockWhenSuspended(TasksScreen, 'Tasks');
+const TaskDetailLocked = lockWhenSuspended(TaskDetailScreen, 'Task');
+const ChatsLocked = lockWhenSuspended(ChatsScreen, 'Chats');
+const TaskChatLocked = lockWhenSuspended(TaskChatScreen, 'Chat');
+const AgreementsLocked = lockWhenSuspended(AgreementsScreen, 'Agreements');
+const AgreementViewerLocked = lockWhenSuspended(AgreementViewerScreen, 'Agreement');
+const ProductsLocked = lockWhenSuspended(ProductsScreen, 'Products');
+const CompanyLocked = lockWhenSuspended(CompanyScreen, 'Company');
 
 const Root = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -43,8 +54,8 @@ const plain = { headerShown: false, contentStyle: { backgroundColor: '#fff' } } 
 function TasksNav() {
   return (
     <TasksStack.Navigator screenOptions={plain}>
-      <TasksStack.Screen name="TasksList" component={TasksScreen} />
-      <TasksStack.Screen name="Task" component={TaskDetailScreen} />
+      <TasksStack.Screen name="TasksList" component={TasksLocked} />
+      <TasksStack.Screen name="Task" component={TaskDetailLocked} />
     </TasksStack.Navigator>
   );
 }
@@ -93,8 +104,8 @@ function Tabs() {
     <Tab.Navigator tabBar={(p) => <NavBar {...p} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: '#fff' } }}>
       <Tab.Screen name="Overview" component={OverviewScreen} />
       <Tab.Screen name="Tasks" component={TasksNav} />
-      <Tab.Screen name="Chats" component={ChatsScreen} />
-      <Tab.Screen name="Agreements" component={AgreementsScreen} />
+      <Tab.Screen name="Chats" component={ChatsLocked} />
+      <Tab.Screen name="Agreements" component={AgreementsLocked} />
     </Tab.Navigator>
   );
 }
@@ -221,13 +232,13 @@ export default function Navigation() {
         ) : (
           <>
             <Root.Screen name="Main" component={Tabs} />
-            <Root.Screen name="Thread" component={TaskChatScreen} />
-            <Root.Screen name="AgreementSign" component={AgreementViewerScreen} />
-            <Root.Screen name="AgreementPreview" component={AgreementViewerScreen} />
+            <Root.Screen name="Thread" component={TaskChatLocked} />
+            <Root.Screen name="AgreementSign" component={AgreementViewerLocked} />
+            <Root.Screen name="AgreementPreview" component={AgreementViewerLocked} />
             <Root.Screen name="Notifications" component={NotificationsScreen} />
-            <Root.Screen name="Products" component={ProductsScreen} />
+            <Root.Screen name="Products" component={ProductsLocked} />
             <Root.Screen name="Invoices" component={InvoicesScreen} />
-            <Root.Screen name="Company" component={CompanyScreen} />
+            <Root.Screen name="Company" component={CompanyLocked} />
             <Root.Screen name="Profile" component={ProfileScreen} />
           </>
         )}
