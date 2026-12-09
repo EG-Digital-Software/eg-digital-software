@@ -476,13 +476,37 @@ function GroupPicker({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // Where the list opens and how tall it may grow. The portal's bottom dock nav
+  // (.el-dock) is fixed over the page, so the list stops above it — otherwise
+  // the last customers sit hidden behind the dock. Opens upwards when there is
+  // more room above.
+  const [placement, setPlacement] = useState<{ up: boolean; maxHeight: number }>({ up: false, maxHeight: 288 });
+  const measure = () => {
+    const btn = triggerRef.current;
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const dock = document.querySelector('.el-dock');
+    const dockTop = dock ? dock.getBoundingClientRect().top : window.innerHeight;
+    const below = Math.min(window.innerHeight, dockTop) - r.bottom - 12;
+    const header = document.querySelector('.el-rail');
+    const above = r.top - (header ? header.getBoundingClientRect().bottom : 0) - 12;
+    const up = below < 200 && above > below;
+    setPlacement({ up, maxHeight: Math.max(120, Math.min(288, up ? above : below)) });
+  };
   useEffect(() => {
     if (!open) return;
     const onClick = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
   }, [open]);
 
   const current = buckets.find((b) => b.id === value);
@@ -492,8 +516,12 @@ function GroupPicker({
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) measure();
+          setOpen((o) => !o);
+        }}
         className={cn(
           'flex h-9 min-w-[16rem] max-w-full items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm shadow-sm transition hover:border-ring',
           anyRed && 'border-rose-400 ring-1 ring-rose-300'
@@ -509,7 +537,13 @@ function GroupPicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-30 mt-1 max-h-72 w-[20rem] overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg">
+        <div
+          className={cn(
+            'absolute left-0 z-50 w-[20rem] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-1 shadow-lg',
+            placement.up ? 'bottom-full mb-1' : 'top-full mt-1'
+          )}
+          style={{ maxHeight: placement.maxHeight }}
+        >
           {buckets.map((b) => {
             const active = b.id === value;
             const red = isRed(b.id);

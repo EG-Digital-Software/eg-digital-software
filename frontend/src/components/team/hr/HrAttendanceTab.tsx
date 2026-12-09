@@ -224,7 +224,10 @@ function Grid2({ a, codes, setCode, dirty, employeeId }: { a: AdminAttendance; c
                   aria-label={`Code for ${d}`}
                   title={c ? info[c]?.label : a.auto[d] ? `Suggested: ${a.auto[d]}` : undefined}
                 >
-                  <option value="">–{a.auto[d] ? ` (${a.auto[d]})` : ''}</option>
+                  {/* Unmarked day stays blank until the admin picks a code (the roster
+                      suggestion is only in the hover title and "Fill from roster"). */}
+                  <option value="" />
+
                   {a.attCodes.map((x) => <option key={x.code} value={x.code}>{x.code}</option>)}
                 </select>
               </div>

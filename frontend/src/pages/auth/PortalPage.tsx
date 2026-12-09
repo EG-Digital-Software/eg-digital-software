@@ -17,6 +17,7 @@ import {
   SpotlightPill,
   SpotlightDivider,
   SpotlightSubmit,
+  SpotlightPasswordInput,
   SPOTLIGHT_INPUT,
   SPOTLIGHT_LINK,
 } from '@/components/auth/SpotlightShell';
@@ -133,12 +134,10 @@ export default function PortalPage() {
           <label htmlFor="password" className="sr-only">
             Password
           </label>
-          <input
+          <SpotlightPasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
             placeholder="Password"
-            className={SPOTLIGHT_INPUT}
             {...register('password')}
           />
           <SpotlightSubmit loading={isSubmitting} />

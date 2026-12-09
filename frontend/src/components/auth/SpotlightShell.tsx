@@ -1,6 +1,6 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { forwardRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Moon, Sun } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Moon, Sun } from 'lucide-react';
 import { brand } from '@/config/brand';
 import { Logo } from '@/components/layout/Logo';
 import { Spinner } from '@/components/shared/states';
@@ -76,6 +76,33 @@ const KEYFRAMES = `
 @media (max-height:500px){.eg-shell{gap:16px;padding-top:56px;padding-bottom:56px}.eg-bird{height:72px;width:110px;margin-top:-14px}.eg-bird-img{width:72px;height:72px}.eg-bird-img-light{width:64px}.eg-title{font-size:30px}}
 @media (prefers-reduced-motion:reduce){.eg-float,.eg-shadow,.eg-spot{animation:none}}
 `;
+
+/** Password input for the sign-in pill with an eye button to show/hide what was typed. */
+export const SpotlightPasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>>(
+  function SpotlightPasswordInput({ className, ...props }, ref) {
+    const [visible, setVisible] = useState(false);
+    return (
+      <div className="relative flex w-full min-w-0 items-center sm:w-auto sm:flex-1">
+        <input
+          ref={ref}
+          type={visible ? 'text' : 'password'}
+          className={cn(SPOTLIGHT_INPUT, 'pr-12 sm:w-full', className)}
+          {...props}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          aria-pressed={visible}
+          title={visible ? 'Hide password' : 'Show password'}
+          className="absolute right-2 flex h-9 w-9 items-center justify-center rounded-full border-0 bg-transparent text-[color:var(--eg-placeholder)] transition-colors hover:text-[color:var(--eg-text)]"
+        >
+          {visible ? <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.8} /> : <Eye className="h-[18px] w-[18px]" strokeWidth={1.8} />}
+        </button>
+      </div>
+    );
+  },
+);
 
 /** Round green arrow button that submits the sign-in pill. */
 export function SpotlightSubmit({
