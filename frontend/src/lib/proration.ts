@@ -172,6 +172,14 @@ export function today(): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+/** A "YYYY-MM-DD" form value moved by whole days (blank stays blank). Manual
+ *  invoices store the day AFTER the admin's billing date as nextBillingDate, so
+ *  the billing date itself is billed (inclusive) — this converts between them. */
+export function shiftDateInput(value: string | undefined | null, days: number): string {
+  const d = parseDateInput(value);
+  return d ? toDateInput(addDays(d, days)) : '';
+}
+
 /** Parse a "YYYY-MM-DD" form value as a local date (never UTC). */
 export function parseDateInput(value?: string | null): Date | null {
   if (!value) return null;

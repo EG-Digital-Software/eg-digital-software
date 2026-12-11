@@ -656,6 +656,10 @@ model Invoice {
   /// Drives this invoice's billing period and pro-rated line amounts. Null on
   /// invoices raised before the payment term and billing cycle were split apart.
   nextBillingDate DateTime?
+  /// A one-off invoice raised with the admin's "Manual Invoice" button. It bills
+  /// the admin-chosen days (invoice date → billing date) and sits outside the
+  /// monthly cycle: the advance-billing rollover never raises a follow-up from it.
+  isManual        Boolean       @default(false)
   customDays      Int?
   // Auto-generated, globally unique reference (e.g. EGD-REF-2026-00001). An
   // admin may override it, but it can never collide with another invoice.

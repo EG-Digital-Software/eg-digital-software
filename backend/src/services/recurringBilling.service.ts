@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma.js';
 import { logger } from '../config/logger.js';
 import { createInvoice, sendInvoiceEmail } from './invoice.service.js';
 import { periodFactor } from '../utils/money.js';
+import { customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
 
 /**
  * Advance recurring billing.
@@ -94,7 +95,7 @@ function groupKey(cp: CpWithRels): string {
  * Generate every due advance invoice for one licence group, catching up any
  * missed periods (one invoice per period). Returns the number of invoices made.
  */
-async function billGroup(group: CpWithRels[], asOf: Date): Promise<number> {
+async function billGroup(group: CpWithRels[], asOf: Date, standingAllows: boolean): Promise<number> {
   let made = 0;
   // The whole group shares nextInvoiceDate/term (mirrored on assignment). The
   // cursor alone decides whether this group recurs — the term is just the payment
@@ -105,7 +106,10 @@ async function billGroup(group: CpWithRels[], asOf: Date): Promise<number> {
   if (!cursor || !clientId) return 0;
   // The customer's latest invoice was deleted, so automatic invoicing is paused
   // until an admin raises their next invoice (see Customer.autoInvoicePausedAt).
-  const paused = !!group[0]?.customer.autoInvoicePausedAt;
+  // A Dormant or Suspended account gets no automatic invoices either (see
+  // customersAllowedAutoInvoice): its periods pass unbilled the same way, so
+  // nothing is caught up once it is Active or Trial again.
+  const paused = !!group[0]?.customer.autoInvoicePausedAt || !standingAllows;
 
   const today = endOfDay(asOf);
   // Stop once the period start passes the licence expiry, if any.
@@ -229,10 +233,11 @@ export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ grou
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(cp);
   }
 
+  const allowed = await customersAllowedAutoInvoice(due.map((cp) => cp.customerId));
   let invoices = 0;
   for (const group of groups.values()) {
     try {
-      invoices += await billGroup(group, asOf);
+      invoices += await billGroup(group, asOf, allowed.has(group[0].customerId));
     } catch (err) {
       logger.error({ err, group: groupKey(group[0]) }, 'Advance billing failed for a licence group');
     }
@@ -262,8 +267,9 @@ export async function billCustomerNow(customerId: string): Promise<void> {
       const k = groupKey(cp);
       (groups.get(k) ?? groups.set(k, []).get(k)!).push(cp);
     }
+    const allowed = await customersAllowedAutoInvoice([customerId]);
     for (const group of groups.values()) {
-      await billGroup(group, new Date());
+      await billGroup(group, new Date(), allowed.has(customerId));
     }
   } catch (err) {
     logger.error({ err, customerId }, 'Immediate advance billing failed');

@@ -27,6 +27,7 @@ import {
   fmtDay,
   toDateInput,
   today,
+  shiftDateInput,
   buildLicenceGroups,
   findLicenceGroup,
   licenceGroupBilled,
@@ -138,6 +139,12 @@ export interface InvoiceFormProps {
   /** Optional cancel action (renders a Cancel button next to submit). */
   onCancel?: () => void;
   submitLabel?: string;
+  /**
+   * "Manual Invoice": a one-off. The Next Billing Date becomes a Billing Date —
+   * the lines bill the days from the invoice date to that date (both included) —
+   * and the invoice never starts the monthly auto-invoicing.
+   */
+  manual?: boolean;
 }
 
 export function InvoiceForm({
@@ -145,7 +152,8 @@ export function InvoiceForm({
   lockCustomer = false,
   onSuccess,
   onCancel,
-  submitLabel = 'Create Invoice',
+  submitLabel,
+  manual = false,
 }: InvoiceFormProps) {
   const qc = useQueryClient();
 
@@ -185,7 +193,10 @@ export function InvoiceForm({
   const discount = watch('discount');
   const term = watch('term');
   const invoiceDate = watch('invoiceDate');
+  // In manual mode this field holds the admin's Billing Date (the last billed
+  // day); the period's exclusive end is the day after it.
   const nextBillingDate = watch('nextBillingDate');
+  const periodEndExclusive = manual ? shiftDateInput(nextBillingDate, 1) : nextBillingDate;
 
   // The selected customer's full record — carries their product assignments
   // (price, tax, GST/contract type and the agreed invoicing term per product).
@@ -214,8 +225,8 @@ export function InvoiceForm({
   // product's charge period (daily/weekly/annual/monthly), so an invoice issued mid-month
   // covers only the days up to the next billing date.
   const proration = useMemo(
-    () => computeProration(invoiceDate, nextBillingDate),
-    [invoiceDate, nextBillingDate]
+    () => computeProration(invoiceDate, periodEndExclusive),
+    [invoiceDate, periodEndExclusive]
   );
   const period = proration ? `${fmtDay(proration.start)} to ${fmtDay(proration.end)}` : '';
 
@@ -231,8 +242,10 @@ export function InvoiceForm({
   useEffect(() => {
     if (nextBillingEdited.current && nextBillingDate) return;
     const next = defaultNextBillingDate(invoiceDate);
-    if (next && toDateInput(next) !== nextBillingDate) setValue('nextBillingDate', toDateInput(next));
-  }, [invoiceDate, nextBillingDate, setValue]);
+    // Manual: default the Billing Date to the month's last day (a full month).
+    const value = next ? (manual ? shiftDateInput(toDateInput(next), -1) : toDateInput(next)) : '';
+    if (value && value !== nextBillingDate) setValue('nextBillingDate', value);
+  }, [invoiceDate, nextBillingDate, setValue, manual]);
 
   // What the licence group a product belongs to bills for this period.
   const groupBilledFor = (productId?: string, sku?: string): number | null => {
@@ -307,7 +320,9 @@ export function InvoiceForm({
     onSuccess: (invoice) => {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
-      toast.success('Invoice saved as a draft — click "Send to customer" to issue it');
+      toast.success(
+        `${manual ? 'Manual invoice' : 'Invoice'} saved as a draft — click "Send to customer" to issue it`
+      );
       onSuccess(invoice);
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -324,6 +339,10 @@ export function InvoiceForm({
           // Auto-filled due date = invoice date + the term's payment window.
           // Local parts (not toISOString) so a UTC+ timezone can't shift the day.
           dueDate: due ? toDateInput(due) : undefined,
+          // Manual: the server keeps the period's exclusive end, so the
+          // Billing Date itself is billed.
+          nextBillingDate: periodEndExclusive || undefined,
+          ...(manual ? { isManual: true } : {}),
         })
       )}
       className="space-y-6"
@@ -374,9 +393,10 @@ export function InvoiceForm({
               Pay within {termToDays(term)} day{termToDays(term) === 1 ? '' : 's'} of the invoice date
             </p>
           </Field>
-          <Field label="Next Billing Date">
+          <Field label={manual ? 'Billing Date' : 'Next Billing Date'}>
             {/* Drives the billing period and the pro-rated line amounts.
-                Auto-filled with the 1st of the next month; editable. */}
+                Auto-filled with the 1st of the next month (manual: the month's
+                last day); editable. */}
             <Input
               className={FILLED_CONTROL}
               type="date"
@@ -387,12 +407,18 @@ export function InvoiceForm({
                 },
               })}
             />
-            {proration && (
-              <p className="text-xs text-muted-foreground">
-                Billing period: {fmtDay(proration.start)} to {fmtDay(proration.end)} (
-                {proration.billedDays}/{proration.periodDays} days)
-              </p>
-            )}
+            {proration &&
+              (manual ? (
+                <p className="text-xs text-muted-foreground">
+                  Billing days: {proration.billedDays} day{proration.billedDays === 1 ? '' : 's'} (
+                  {fmtDay(proration.start)} to {fmtDay(proration.end)}). Not auto-generated.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Billing period: {fmtDay(proration.start)} to {fmtDay(proration.end)} (
+                  {proration.billedDays}/{proration.periodDays} days)
+                </p>
+              ))}
           </Field>
           <Field label="Reference" hint="Auto-generated — assigned when the invoice is created">
             <div className="flex h-10 items-center rounded-md border border-input bg-secondary/40 px-3 text-sm font-medium tabular-nums text-muted-foreground">
@@ -562,7 +588,8 @@ export function InvoiceForm({
                 </Button>
               )}
               <Button type="submit" className="flex-1" disabled={mutation.isPending}>
-                {mutation.isPending && <Spinner />} {submitLabel}
+                {mutation.isPending && <Spinner />}{' '}
+                {submitLabel ?? (manual ? 'Create Manual Invoice' : 'Create Invoice')}
               </Button>
             </div>
           </div>

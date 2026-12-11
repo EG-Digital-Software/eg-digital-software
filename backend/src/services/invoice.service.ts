@@ -16,6 +16,7 @@ import { getOrganisationSettings, getPublicPaymentSettings } from './settings.se
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { liftOverdueSuspension } from './overdueSuspension.service.js';
+import { customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
 
 interface ListParams extends PageQuery {
   search?: string;
@@ -260,6 +261,9 @@ type CreateInput = {
   paymentLink?: string;
   /** Raised by a scheduled job (rollover / advance billing), not by an admin. */
   auto?: boolean;
+  /** A one-off "Manual Invoice": bills invoice date → billing date and never
+   *  drives the advance-billing rollover (see runInvoiceRollover). */
+  isManual?: boolean;
   items: Array<{
     productId?: string;
     sku?: string;
@@ -474,6 +478,7 @@ export async function createInvoice(input: CreateInput) {
         dueDate,
         term: input.term,
         nextBillingDate,
+        isManual: input.isManual ?? false,
         customDays: input.customDays,
         reference,
         subtotal: totals.subtotal,
@@ -509,8 +514,9 @@ export async function createInvoice(input: CreateInput) {
     });
 
     // An admin raising an invoice by hand resumes automatic invoicing that a
-    // deleted invoice paused.
-    if (!input.auto && customer.autoInvoicePausedAt) {
+    // deleted invoice paused. A manual invoice sits outside the monthly cycle,
+    // so it leaves that pause as it is.
+    if (!input.auto && !input.isManual && customer.autoInvoicePausedAt) {
       await tx.customer.update({ where: { id: customer.id }, data: { autoInvoicePausedAt: null } });
     }
 
@@ -877,8 +883,9 @@ export async function deleteInvoice(id: string): Promise<{ invoiceNumber: string
   });
   await prisma.$transaction(async (tx) => {
     // Was this the invoice the daily rollover would raise the next one from?
+    // (Manual invoices never are — the rollover skips them.)
     const latest = await tx.invoice.findFirst({
-      where: { customerId: invoice.customerId, status: { not: InvoiceStatus.CANCELLED } },
+      where: { customerId: invoice.customerId, status: { not: InvoiceStatus.CANCELLED }, isManual: false },
       orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
       select: { id: true },
     });
@@ -1326,8 +1333,10 @@ export async function runInvoiceRollover(
   today.setHours(23, 59, 59, 999);
   const raised: RolloverInvoice[] = [];
 
+  // Manual invoices are one-offs outside the monthly cycle: their billing date
+  // never raises a follow-up, so the cycle runs off the latest regular invoice.
   const latest = await prisma.invoice.findMany({
-    where: { status: { not: InvoiceStatus.CANCELLED } },
+    where: { status: { not: InvoiceStatus.CANCELLED }, isManual: false },
     orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
     distinct: ['customerId'],
     select: {
@@ -1340,9 +1349,34 @@ export async function runInvoiceRollover(
     },
   });
 
+  // Only Active / Trial accounts are auto-invoiced (see customersAllowedAutoInvoice).
+  const allowed = await customersAllowedAutoInvoice(latest.map((p) => p.customerId));
+
   for (const prev of latest) {
     // Their latest invoice was deleted — wait for an admin to raise the next one.
     if (prev.customer.autoInvoicePausedAt) continue;
+    if (!allowed.has(prev.customerId)) {
+      // Dormant / Suspended: let the periods that have started pass unbilled,
+      // so once the account is Active or Trial again the next invoice comes on
+      // the next billing date — the months it missed are never caught up.
+      if (opts.dryRun) continue;
+      try {
+        let start = prev.nextBillingDate ?? defaultNextBillingDate(prev.invoiceDate);
+        const cursor = prev.customer.billedThrough;
+        if (cursor && cursor > start) start = cursor;
+        let skipTo = start;
+        for (let guard = 0; guard < 240 && skipTo <= today; guard++) skipTo = defaultNextBillingDate(skipTo);
+        if (skipTo > start) {
+          await prisma.customer.updateMany({
+            where: { id: prev.customerId, billedThrough: cursor },
+            data: { billedThrough: skipTo },
+          });
+        }
+      } catch (err) {
+        logger.error({ err, customerId: prev.customerId }, 'Invoice rollover skip failed for an inactive account');
+      }
+      continue;
+    }
     try {
       let from = prev.invoiceNumber;
       let start = prev.nextBillingDate ?? defaultNextBillingDate(prev.invoiceDate);

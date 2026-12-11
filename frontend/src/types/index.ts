@@ -368,6 +368,9 @@ export interface Invoice {
    * the billing cycle were split apart.
    */
   nextBillingDate?: string | null;
+  /** Raised with "Manual Invoice": bills invoice date → billing date (both
+   *  inclusive) and never starts the monthly auto-invoicing. */
+  isManual?: boolean;
   reference?: string | null;
   subtotal: string;
   tax: string;

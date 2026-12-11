@@ -28,6 +28,7 @@ import {
   PenLine,
   Ban,
   Hourglass,
+  FilePenLine,
 } from 'lucide-react';
 import { adminApi, customerApi, productApi } from '@/api/resources';
 import { useAuth } from '@/store/auth';
@@ -516,6 +517,13 @@ export default function CustomerDetailPage() {
   // Creating an invoice stays on this customer (a dialog), then lands on Invoices.
   const [tab, setTab] = useState('overview');
   const [invoiceOpen, setInvoiceOpen] = useState(false);
+  // Which kind the dialog raises: a regular invoice, or a one-off "Manual
+  // Invoice" (billing date instead of next billing date; never auto-generated).
+  const [invoiceManual, setInvoiceManual] = useState(false);
+  const openInvoice = (manual: boolean) => {
+    setInvoiceManual(manual);
+    setInvoiceOpen(true);
+  };
   const [renewOpen, setRenewOpen] = useState(false);
   // Suspend / Trial confirmation — which status the admin is about to set.
   const [statusConfirm, setStatusConfirm] = useState<'SUSPENDED' | 'ACTIVE_TRIAL' | null>(null);
@@ -571,8 +579,13 @@ export default function CustomerDetailPage() {
             </Link>
           )}
           {canInvoice && (
-            <button type="button" className="btn bp" onClick={() => setInvoiceOpen(true)}>
+            <button type="button" className="btn bp" onClick={() => openInvoice(false)}>
               <Receipt /> Create invoice
+            </button>
+          )}
+          {canInvoice && (
+            <button type="button" className="btn bg" onClick={() => openInvoice(true)}>
+              <FilePenLine /> Manual Invoice
             </button>
           )}
         </div>
@@ -975,9 +988,14 @@ export default function CustomerDetailPage() {
                 Invoices
               </h2>
               {canInvoice && (
-                <button type="button" className="btn bg sm" onClick={() => setInvoiceOpen(true)}>
-                  <Receipt /> Create invoice
-                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn bg sm" onClick={() => openInvoice(false)}>
+                    <Receipt /> Create invoice
+                  </button>
+                  <button type="button" className="btn bg sm" onClick={() => openInvoice(true)}>
+                    <FilePenLine /> Manual Invoice
+                  </button>
+                </div>
               )}
             </div>
             {!c.invoices?.length ? (
@@ -987,7 +1005,7 @@ export default function CustomerDetailPage() {
                   description={canInvoice ? 'Create an invoice for this customer.' : 'This customer has no invoices.'}
                   action={
                     canInvoice && (
-                      <button type="button" className="btn bp" onClick={() => setInvoiceOpen(true)}>
+                      <button type="button" className="btn bp" onClick={() => openInvoice(false)}>
                         <Receipt /> Create invoice
                       </button>
                     )
@@ -1015,6 +1033,11 @@ export default function CustomerDetailPage() {
                       >
                         <td className="mono" style={{ fontSize: 12, fontWeight: 500 }}>
                           {inv.invoiceNumber}
+                          {inv.isManual && (
+                            <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>
+                              Manual
+                            </span>
+                          )}
                         </td>
                         <td className="nw">{formatDate(inv.invoiceDate)}</td>
                         <td className="nw muted">{formatDate(inv.dueDate)}</td>
@@ -1062,10 +1085,13 @@ export default function CustomerDetailPage() {
       <Dialog open={invoiceOpen} onOpenChange={setInvoiceOpen}>
         <DialogContent size="xl" className="max-w-[95vw]">
           <DialogHeader>
-            <DialogTitle>Create Invoice</DialogTitle>
+            <DialogTitle>{invoiceManual ? 'Manual Invoice' : 'Create Invoice'}</DialogTitle>
             <DialogDescription>For {customerName(c)} ({c.clientId})</DialogDescription>
           </DialogHeader>
           <InvoiceForm
+            // Remount when switching kind so the date defaults start fresh.
+            key={invoiceManual ? 'manual' : 'regular'}
+            manual={invoiceManual}
             clientId={c.clientId}
             lockCustomer
             onCancel={() => setInvoiceOpen(false)}

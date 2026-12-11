@@ -34,6 +34,8 @@ export const createInvoiceSchema = z.object({
   discount: z.coerce.number().min(0).default(0),
   notes: z.string().optional(),
   status: z.enum(['DRAFT', 'SENT', 'PENDING']).optional(),
+  // "Manual Invoice": a one-off that never starts the monthly auto-invoicing.
+  isManual: z.boolean().optional(),
   paymentLink: paymentLinkSchema,
   items: z.array(lineItemSchema).min(1, 'At least one line item is required'),
 });

@@ -25,6 +25,7 @@ import {
   round2,
   fmtDay,
   toDateInput,
+  shiftDateInput,
   buildLicenceGroups,
   findLicenceGroup,
   licenceGroupBilled,
@@ -133,7 +134,11 @@ export default function EditInvoicePage() {
       // Invoices raised before the billing cycle was split out of the term have
       // no stored next billing date — fall back to the monthly default so the
       // period and pro-rata still compute.
-      nextBillingDate: (invoice.nextBillingDate ?? '').slice(0, 10) ||
+      // A manual invoice shows its Billing Date — the last billed day, the day
+      // before the stored (exclusive) next billing date.
+      nextBillingDate: (invoice.isManual
+        ? shiftDateInput((invoice.nextBillingDate ?? '').slice(0, 10), -1)
+        : (invoice.nextBillingDate ?? '').slice(0, 10)) ||
         (() => {
           const d = defaultNextBillingDate(
             invoice.invoiceDate ? invoice.invoiceDate.slice(0, 10) : undefined
@@ -162,6 +167,10 @@ export default function EditInvoicePage() {
   const term = watch('term');
   const invoiceDate = watch('invoiceDate');
   const nextBillingDate = watch('nextBillingDate');
+  // Manual invoice: the field is the Billing Date (inclusive), so the period's
+  // exclusive end is the day after it.
+  const manual = !!invoice?.isManual;
+  const periodEndExclusive = manual ? shiftDateInput(nextBillingDate, 1) : nextBillingDate;
 
   // The invoice's customer — carries their product assignments (agreed price,
   // tax, GST/contract type and unit multipliers) so product-backed lines can be
@@ -216,8 +225,8 @@ export default function EditInvoicePage() {
   // Each product-backed line bills its agreed net pro-rated to these days, per
   // each product's charge period (daily/weekly/annual/monthly).
   const proration = useMemo(
-    () => computeProration(invoiceDate, nextBillingDate),
-    [invoiceDate, nextBillingDate]
+    () => computeProration(invoiceDate, periodEndExclusive),
+    [invoiceDate, periodEndExclusive]
   );
 
   // The due date is the term's payment window from the invoice date — the only
@@ -280,6 +289,7 @@ export default function EditInvoicePage() {
           // Auto-filled due date = invoice date + the term's payment window.
           // Local parts (not toISOString) so a UTC+ timezone can't shift the day.
           dueDate: due ? toDateInput(due) : undefined,
+          nextBillingDate: periodEndExclusive || undefined,
           // Persist the same pro-rated price the summary shows for product lines.
           // productId/sku are null on a manual line, which the API's line-item
           // schema (optional, not nullable) rejects — send them omitted instead.
@@ -340,15 +350,21 @@ export default function EditInvoicePage() {
               Pay within {termToDays(term)} day{termToDays(term) === 1 ? '' : 's'} of the invoice date
             </p>
           </Field>
-          <Field label="Next Billing Date">
+          <Field label={manual ? 'Billing Date' : 'Next Billing Date'}>
             {/* Drives the billing period and the pro-rated line amounts. */}
             <Input className={FILLED} type="date" {...register('nextBillingDate')} />
-            {proration && (
-              <p className="text-xs text-muted-foreground">
-                Billing period: {fmtDay(proration.start)} to {fmtDay(proration.end)} (
-                {proration.billedDays}/{proration.periodDays} days)
-              </p>
-            )}
+            {proration &&
+              (manual ? (
+                <p className="text-xs text-muted-foreground">
+                  Billing days: {proration.billedDays} day{proration.billedDays === 1 ? '' : 's'} (
+                  {fmtDay(proration.start)} to {fmtDay(proration.end)}). Manual invoice, not auto-generated.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Billing period: {fmtDay(proration.start)} to {fmtDay(proration.end)} (
+                  {proration.billedDays}/{proration.periodDays} days)
+                </p>
+              ))}
           </Field>
           <Field label="Reference">
             <Input className={FILLED} {...register('reference')} />
