@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { invoiceApi, paymentApi } from '@/api/resources';
 import { apiErrorMessage } from '@/api/client';
 import { InvoicePreview } from '@/components/invoice/InvoicePreview';
+import { InvoicePrintSheet } from '@/components/invoice/InvoicePrintSheet';
 import { invoiceTermLabel } from '@/lib/customer';
 import { LoadingBlock, ErrorState } from '@/components/shared/states';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
@@ -282,6 +283,7 @@ export default function InvoiceDetailPage() {
       </section>
 
       <InvoicePreview invoice={invoice} />
+      <InvoicePrintSheet invoice={invoice} />
 
       <ConfirmDialog
         open={confirmPaid}

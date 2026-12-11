@@ -113,6 +113,21 @@ h1, h2, h3, h4, h5, h6 {
   body {
     background: #fff;
   }
+  /* Invoice pages: print only the invoice sheet, not the app around it. */
+  body.has-invoice-print > *:not(.invoice-print-portal) {
+    display: none !important;
+  }
+  body.has-invoice-print > .invoice-print-portal {
+    display: block !important;
+  }
+  body.has-invoice-print {
+    background: #fff !important;
+  }
+}
+
+/* The print copy of the invoice never shows on screen. */
+.invoice-print-portal {
+  display: none;
 }
 
 @layer components {

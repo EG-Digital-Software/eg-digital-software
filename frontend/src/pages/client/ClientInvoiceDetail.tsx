@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Printer, CreditCard } from 'lucide-react';
 import { clientApi } from '@/api/client-portal';
 import { InvoicePreview } from '@/components/invoice/InvoicePreview';
+import { InvoicePrintSheet } from '@/components/invoice/InvoicePrintSheet';
 import { PayNowDialog } from '@/components/invoice/PayNowDialog';
 import { LoadingBlock, ErrorState } from '@/components/shared/states';
 import { LIVE_INVOICE_QUERY } from '@/lib/queryClient';
@@ -59,6 +60,7 @@ export default function ClientInvoiceDetail() {
       </div>
 
       <InvoicePreview invoice={invoice} />
+      <InvoicePrintSheet invoice={invoice} />
       {invoice.paymentUrl && <PayNowDialog invoice={invoice} open={payOpen} onOpenChange={setPayOpen} />}
     </div>
   );
