@@ -132,13 +132,19 @@ const navRef = createNavigationContainerRef<any>();
  * one arrives while the app is open, and opens the right screen when one is
  * tapped — including the tap that launched the app from closed.
  */
-function usePushNotifications(signedIn: boolean, accountKey: string | null) {
+function usePushNotifications(signedIn: boolean, accountKey: string | null, inDemo: boolean) {
   const qc = useQueryClient();
   const pending = useRef<PushTarget | null>(null);
 
   const open = (target: PushTarget | null) => {
     if (!target) return;
     const s = getSession();
+    if (s?.demo) {
+      // Pushes belong to the admin's live account: leave the Demo portal, then open it there.
+      pending.current = target;
+      setSession({ user: s.demo.user, accessToken: s.demo.accessToken, refreshToken: s.demo.refreshToken ?? null });
+      return;
+    }
     if (s?.admin) {
       // An admin looking at a customer's portal: the push is the admin's own.
       if (target.name === 'Thread' && target.params.clientId === s.admin.clientId) {
@@ -173,10 +179,11 @@ function usePushNotifications(signedIn: boolean, accountKey: string | null) {
     else navRef.navigate(target.name, target.params);
   };
 
-  // Register this phone for the signed-in account.
+  // Register this phone for the signed-in account (never for the Demo portal's
+  // sample admin — the phone stays registered to the live account).
   useEffect(() => {
-    if (signedIn) void registerPush({ ask: true });
-  }, [signedIn, accountKey]);
+    if (signedIn && !inDemo) void registerPush({ ask: true });
+  }, [signedIn, accountKey, inDemo]);
 
   useEffect(() => {
     const received = Notifications.addNotificationReceivedListener(() => {
@@ -207,26 +214,35 @@ function usePushNotifications(signedIn: boolean, accountKey: string | null) {
 }
 
 export default function Navigation() {
-  const { ready, user, admin } = useAuth();
+  const { ready, user, admin, inDemo } = useAuth();
   const qc = useQueryClient();
   const signedIn = !!user;
   const isAdmin = user?.role === 'SUPER_ADMIN';
-  const flushPending = usePushNotifications(signedIn, admin?.user.id ?? user?.id ?? null);
+  const flushPending = usePushNotifications(signedIn, admin?.user.id ?? user?.id ?? null, inDemo);
 
   // Nothing from one account may linger into the next.
   useEffect(() => {
     if (!signedIn) qc.clear();
   }, [signedIn, qc]);
 
+  // Live and Demo are different databases: never show one's data in the other.
+  // Cleared while rendering (before any screen of the new mode mounts and fetches),
+  // and the navigator below is keyed on the mode so every screen starts fresh.
+  const wasDemo = useRef(inDemo);
+  if (wasDemo.current !== inDemo) {
+    wasDemo.current = inDemo;
+    qc.clear();
+  }
+
   // A notification tapped before sign-in opens once the portal is showing.
   useEffect(() => {
     if (signedIn) setTimeout(flushPending, 300);
-  }, [signedIn, isAdmin, flushPending]);
+  }, [signedIn, isAdmin, inDemo, flushPending]);
 
   if (!ready) return <Splash />;
   return (
     <NavigationContainer ref={navRef} theme={navTheme} onReady={flushPending}>
-      <Root.Navigator screenOptions={plain}>
+      <Root.Navigator key={inDemo ? 'demo' : 'live'} screenOptions={plain}>
         {!user ? (
           <Root.Screen name="Login" component={LoginScreen} />
         ) : isAdmin ? (

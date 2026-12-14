@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -57,6 +57,58 @@ const healthLabel = (pct: number) => (pct >= 90 ? 'Excellent' : pct >= 75 ? 'Goo
 const dollars = (n: number) => money(Math.round(Number(n) || 0)).replace(/\.00$/, '');
 const num = (n: number) => (Number(n) || 0).toLocaleString('en-AU');
 
+/**
+ * Live / Demo switch, as on the web admin launcher. Live is the real admin
+ * portal; Demo opens the same admin app on the separate sample-data database
+ * (safe to show new clients). Only the admin's own account can open the demo.
+ */
+function LiveDemoSwitch() {
+  const { inDemo, openDemo, exitDemo } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const pick = async (demo: boolean) => {
+    if (busy || demo === inDemo) return;
+    if (!demo) return exitDemo();
+    setBusy(true);
+    try {
+      await openDemo();
+    } catch (e) {
+      Alert.alert('Could not open the demo', errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ marginTop: 14 }}>
+      <View style={st.switch} accessibilityRole="radiogroup" accessibilityLabel="Portal">
+        {([false, true] as const).map((demo) => {
+          const on = demo === inDemo;
+          return (
+            <Pressable
+              key={demo ? 'demo' : 'live'}
+              onPress={() => void pick(demo)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              style={[st.switchItem, on && st.switchOn]}
+            >
+              {busy && demo ? (
+                <ActivityIndicator size="small" color={colors.navy} />
+              ) : (
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: demo ? colors.amber : colors.green }} />
+              )}
+              <T w={on ? 'b' : 's'} size={14} color={on ? colors.fg : colors.muted}>
+                {demo ? 'Demo' : 'Live'}
+              </T>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Muted size={12.5} style={{ marginTop: 6, textAlign: 'center' }} color={inDemo ? colors.warnFg : colors.muted}>
+        {inDemo ? 'Demo · sample data only — safe to show new clients' : 'Live · your real customers and data'}
+      </Muted>
+    </View>
+  );
+}
+
 export default function DashboardHome() {
   const nav = useNavigation<any>();
   const qc = useQueryClient();
@@ -96,6 +148,7 @@ export default function DashboardHome() {
       <T w="b" size={24} style={{ marginTop: 4 }}>
         {greeting()}, {user?.firstName ?? 'Admin'}
       </T>
+      {isAdmin ? <LiveDemoSwitch /> : null}
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
         {isAdmin ? (
           <Btn title="Manage team" icon="people-outline" variant="ghost" style={{ flex: 1 }} onPress={() => nav.navigate('Approvals', { role: 'EMPLOYEE' })} />
@@ -652,6 +705,16 @@ function ProductsCard() {
 }
 
 const st = StyleSheet.create({
+  switch: { flexDirection: 'row', alignSelf: 'center', padding: 4, borderRadius: 999, backgroundColor: '#F1F5F9' },
+  switchItem: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 22, paddingVertical: 8, borderRadius: 999 },
+  switchOn: {
+    backgroundColor: '#fff',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
   row: { flexDirection: 'row', alignItems: 'center' },
   icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   approvals: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginTop: 16 },

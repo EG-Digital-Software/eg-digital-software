@@ -31,6 +31,18 @@ export interface Session {
   /** Set while an admin views a customer's portal (the tokens above are then
    *  the 2-hour impersonation token, re-minted from the admin's own session). */
   admin?: AdminView | null;
+  /** Set while the admin is in the Demo portal (sample data on a separate
+   *  database): the admin's own live session, restored on exit. The tokens
+   *  above are then the 8-hour demo token (no refresh token of its own), or a
+   *  customer view opened from inside the demo. */
+  demo?: OwnSession | null;
+}
+
+/** An account's own session (access + refresh token). */
+export interface OwnSession {
+  user: User;
+  accessToken: string;
+  refreshToken?: string | null;
 }
 
 export class ApiError extends Error {
@@ -104,10 +116,61 @@ export async function impersonate(adminToken: string, clientId: string, edit: bo
   return parse<Impersonation>(res);
 }
 
+/** Admin: mint a Demo portal session (sample data on the separate demo database). */
+export async function demoSession(adminToken: string): Promise<{ accessToken: string; user: User }> {
+  const res = await fetch(`${API_URL}/admin/demo/session`, {
+    method: 'POST',
+    headers: { ...HEADERS, 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: '{}',
+  });
+  return parse<{ accessToken: string; user: User }>(res);
+}
+
+/**
+ * Demo portal: its token has no refresh of its own. Refresh the admin's live
+ * session, then mint a fresh demo token (and, when a customer is open inside
+ * the demo, a fresh view of that customer). If the demo can't be reopened the
+ * admin lands back in their own live session.
+ */
+async function refreshDemo(current: Session & { demo: OwnSession }): Promise<boolean> {
+  const own = current.demo;
+  const fresh = await refreshWith(own.refreshToken);
+  const ownNow: OwnSession = { user: fresh.user, accessToken: fresh.accessToken, refreshToken: fresh.refreshToken ?? own.refreshToken ?? null };
+  // Left the demo or signed out while this ran: keep whatever replaced it.
+  const stillHere = () => session?.demo?.refreshToken === own.refreshToken;
+  if (!stillHere()) {
+    if (session && !session.demo && session.refreshToken === own.refreshToken) setSession(ownNow);
+    return !!session;
+  }
+  try {
+    const d = await demoSession(fresh.accessToken);
+    if (!stillHere()) return !!session;
+    const a = session!.admin;
+    if (a) {
+      const imp = await impersonate(d.accessToken, a.clientId, a.edit);
+      if (!stillHere()) return !!session;
+      setSession({
+        user: imp.user,
+        accessToken: imp.accessToken,
+        refreshToken: null,
+        admin: { ...a, user: d.user, accessToken: d.accessToken, refreshToken: null },
+        demo: ownNow,
+      });
+    } else {
+      setSession({ user: d.user, accessToken: d.accessToken, refreshToken: null, demo: ownNow });
+    }
+  } catch {
+    // Demo unavailable right now: back to the admin's own live session.
+    if (stillHere()) setSession(ownNow);
+  }
+  return true;
+}
+
 async function doRefresh(): Promise<boolean> {
   const current = session;
   if (!current) return false;
   try {
+    if (current.demo) return await refreshDemo(current as Session & { demo: OwnSession });
     if (current.admin) {
       // The impersonation token has no refresh of its own: refresh the admin's
       // session, then mint a fresh view of the same customer.

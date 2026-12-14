@@ -20,7 +20,7 @@ export function roleOf(position?: string | null) {
  */
 export default function ClientMenu({ go, onClose }: { go: (name: string) => void; onClose: () => void }) {
   const nav = { navigate: go };
-  const { user, admin, signOut, exitCustomer } = useAuth();
+  const { user, admin, signOut, exitCustomer, inDemo } = useAuth();
   const profile = useProfile();
   const p = profile.data;
   const company = p?.companyName || p?.contactPerson || 'Your company';
@@ -45,6 +45,12 @@ export default function ClientMenu({ go, onClose }: { go: (name: string) => void
           </Muted>
         </View>
       </Card>
+
+      {inDemo ? (
+        <Muted size={12.5} color={colors.warnFg} style={{ marginTop: 10, textAlign: 'center' }}>
+          Demo portal · sample customer and data
+        </Muted>
+      ) : null}
 
       <Card style={{ marginTop: 16 }}>
         {rows.map((r, i) => (

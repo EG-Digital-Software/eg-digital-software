@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { displayName, useAuth } from '../../context/AuthContext';
+import { errorMessage } from '../../api/client';
 import { Avatar, Btn, Card, Eyebrow, Muted, T, type IconName } from '../../ui';
 import { colors } from '../../theme';
 import { APP_VERSION } from '../../screens/ClientMenu';
@@ -13,7 +14,7 @@ type Row = { icon: IconName; title: string; sub: string; go: () => void };
  * that doesn't get a tab of its own. `go` closes the menu and opens the screen.
  */
 export default function AdminMenu({ go, onClose }: { go: (name: string, params?: object) => void; onClose: () => void }) {
-  const { user, signOut, bio } = useAuth();
+  const { user, signOut, bio, inDemo, openDemo, exitDemo } = useAuth();
   const nav = { navigate: go };
   const groups: { title: string; rows: Row[] }[] = [
     {
@@ -56,9 +57,43 @@ export default function AdminMenu({ go, onClose }: { go: (name: string, params?:
           <T w="b" size={16}>
             {displayName(user)}
           </T>
-          <Muted size={13}>Admin · {user?.email}</Muted>
+          <Muted size={13}>{inDemo ? 'Demo portal · sample data' : `Admin · ${user?.email}`}</Muted>
         </View>
       </Card>
+
+      {inDemo ? (
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginTop: 12, backgroundColor: colors.warnBg, borderColor: '#F5D9A8' }}>
+          <Ionicons name="flask-outline" size={21} color={colors.warnFg} />
+          <Muted size={12.5} color={colors.warnFg} style={{ flex: 1 }}>
+            You are in the Demo portal. Everything here is sample data on a separate database — nothing touches live customers.
+          </Muted>
+          <Btn
+            title="Exit demo"
+            variant="ghost"
+            onPress={() => {
+              onClose();
+              exitDemo();
+            }}
+          />
+        </Card>
+      ) : (
+        <Card
+          onPress={() => {
+            onClose();
+            openDemo().catch((e) => Alert.alert('Could not open the demo', errorMessage(e)));
+          }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14, marginTop: 12 }}
+        >
+          <Ionicons name="flask-outline" size={21} color={colors.navy} />
+          <View style={{ flex: 1 }}>
+            <T w="s" size={14.5}>
+              Open Demo portal
+            </T>
+            <Muted size={12.5}>Sample data only — safe to show new clients</Muted>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Card>
+      )}
 
       {groups.map((g) => (
         <View key={g.title}>

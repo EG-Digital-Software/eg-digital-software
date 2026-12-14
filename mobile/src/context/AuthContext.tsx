@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import {
   ApiError,
   api,
+  demoSession,
   getSession,
   impersonate,
   refreshSession,
@@ -15,6 +16,7 @@ import {
   setSession,
   setSessionListener,
   type AdminView,
+  type OwnSession,
   type Session,
 } from '../api/client';
 import type { Role, User } from '../api/types';
@@ -54,6 +56,12 @@ interface AuthState {
   openCustomer: (clientId: string, companyName: string, edit: boolean) => Promise<void>;
   /** Admin: leave the customer's portal and pick another. */
   exitCustomer: () => void;
+  /** True while the admin is in the Demo portal (sample data, separate database). */
+  inDemo: boolean;
+  /** Admin: open the Demo portal (same as Live/Demo → Demo on the web). */
+  openDemo: () => Promise<void>;
+  /** Leave the Demo portal and return to the admin's own live session. */
+  exitDemo: () => void;
   /**
    * Biometric sign-in (this phone only), kept separately for the client and admin
    * sign-ins. `label` is what the phone calls it (Face ID, Touch ID, Fingerprint…);
@@ -71,6 +79,9 @@ const TOKENS_KEY = 'eg.tokens';
 const ADMIN_TOKENS_KEY = 'eg.admin.tokens';
 const USER_KEY = 'eg.user';
 const ADMIN_KEY = 'eg.admin.view';
+/** The admin's own live session, kept while they are in the Demo portal. */
+const DEMO_TOKENS_KEY = 'eg.demo.own.tokens';
+const DEMO_USER_KEY = 'eg.demo.own.user';
 /** Fingerprint sign-in: the switch, and the refresh token kept at sign-out. */
 const BIO_ON_KEY = 'eg.bio.on';
 const BIO_TOKEN_KEY = 'eg.bio.token';
@@ -150,7 +161,8 @@ async function persist(s: Session | null) {
     if (!s) {
       await SecureStore.deleteItemAsync(TOKENS_KEY);
       await SecureStore.deleteItemAsync(ADMIN_TOKENS_KEY);
-      await AsyncStorage.multiRemove([USER_KEY, ADMIN_KEY]);
+      await SecureStore.deleteItemAsync(DEMO_TOKENS_KEY);
+      await AsyncStorage.multiRemove([USER_KEY, ADMIN_KEY, DEMO_USER_KEY]);
       return;
     }
     await SecureStore.setItemAsync(TOKENS_KEY, JSON.stringify({ a: s.accessToken, r: s.refreshToken ?? null }));
@@ -162,6 +174,13 @@ async function persist(s: Session | null) {
     } else {
       await SecureStore.deleteItemAsync(ADMIN_TOKENS_KEY);
       await AsyncStorage.removeItem(ADMIN_KEY);
+    }
+    if (s.demo) {
+      await SecureStore.setItemAsync(DEMO_TOKENS_KEY, JSON.stringify({ a: s.demo.accessToken, r: s.demo.refreshToken ?? null }));
+      await AsyncStorage.setItem(DEMO_USER_KEY, JSON.stringify(s.demo.user));
+    } else {
+      await SecureStore.deleteItemAsync(DEMO_TOKENS_KEY);
+      await AsyncStorage.removeItem(DEMO_USER_KEY);
     }
   } catch {
     // Storage failure only costs a re-login next launch.
@@ -181,7 +200,14 @@ async function restore(): Promise<Session | null> {
     const at = JSON.parse(rawAdmin) as { a: string; r: string | null };
     admin = { ...(JSON.parse(rawMeta) as AdminMeta), accessToken: at.a, refreshToken: at.r };
   }
-  return { user, accessToken: t.a, refreshToken: t.r, admin };
+  let demo: OwnSession | null = null;
+  const rawDemo = await SecureStore.getItemAsync(DEMO_TOKENS_KEY);
+  const rawDemoUser = await AsyncStorage.getItem(DEMO_USER_KEY);
+  if (rawDemo && rawDemoUser) {
+    const dt = JSON.parse(rawDemo) as { a: string; r: string | null };
+    demo = { user: JSON.parse(rawDemoUser) as User, accessToken: dt.a, refreshToken: dt.r };
+  }
+  return { user, accessToken: t.a, refreshToken: t.r, admin, demo };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -292,6 +318,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     revokeToken(refreshToken, accessToken === undefined ? getSession()?.accessToken : accessToken);
 
   const signOut = async () => {
+    // Signing out from the Demo portal signs the admin's own live session out:
+    // step back to it first, so the phone is unregistered from the live account.
+    if (getSession()?.demo) {
+      await refreshSettled();
+      const own = getSession()?.demo;
+      if (own) setSession({ user: own.user, accessToken: own.accessToken, refreshToken: own.refreshToken ?? null });
+    }
     // Stop phone notifications for this account first (needs the session).
     await unregisterPush();
     // No count on the app icon once signed out.
@@ -350,13 +383,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         companyName: imp.company.companyName || companyName,
         edit,
       },
+      // A customer opened from inside the Demo portal stays in the demo.
+      demo: adminNow.demo ?? null,
     });
   };
 
   const exitCustomer = () => {
-    const a = getSession()?.admin;
+    const s = getSession();
+    const a = s?.admin;
     if (!a) return;
-    setSession({ user: a.user, accessToken: a.accessToken, refreshToken: a.refreshToken ?? null });
+    setSession({ user: a.user, accessToken: a.accessToken, refreshToken: a.refreshToken ?? null, demo: s?.demo ?? null });
+  };
+
+  const openDemo = async () => {
+    const s = getSession();
+    if (!s || s.user.role !== 'SUPER_ADMIN' || s.admin) throw new Error('Open the demo from your own admin account');
+    if (s.demo) return;
+    let d;
+    try {
+      d = await demoSession(s.accessToken);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 401) throw e;
+      // Admin access token expired: refresh once and retry.
+      if (!(await refreshSession())) throw new Error('Your session has expired. Please sign in again.');
+      d = await demoSession(getSession()?.accessToken ?? s.accessToken);
+    }
+    const own = getSession();
+    if (!own || own.demo || own.admin) return;
+    setSession({
+      user: d.user,
+      accessToken: d.accessToken,
+      refreshToken: null,
+      demo: { user: own.user, accessToken: own.accessToken, refreshToken: own.refreshToken ?? null },
+    });
+  };
+
+  const exitDemo = () => {
+    const own = getSession()?.demo;
+    if (!own) return;
+    // The demo token has no refresh token, so there is nothing to revoke.
+    setSession({ user: own.user, accessToken: own.accessToken, refreshToken: own.refreshToken ?? null });
   };
 
   const setBioEnabled = async (on: boolean, portal: Portal = 'CLIENT') => {
@@ -416,6 +482,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signOut,
         openCustomer,
         exitCustomer,
+        inDemo: !!current?.demo,
+        openDemo,
+        exitDemo,
         bio,
         setBioEnabled,
         signInWithBio,
