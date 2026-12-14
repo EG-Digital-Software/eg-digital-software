@@ -513,7 +513,7 @@ export function Sheet({
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardSafe>
         <Pressable style={s.scrim} onPress={onClose} />
-        <View style={[s.sheet, { left: side, right: side, paddingBottom: keyboard ? 12 : Math.max(insets.bottom, 12) + 16 }]}>
+        <View style={[s.sheet, { left: Math.max(side, insets.left), right: Math.max(side, insets.right), paddingBottom: keyboard ? 12 : Math.max(insets.bottom, 12) + 16 }]}>
           <View style={s.grab} />
           {body}
         </View>
