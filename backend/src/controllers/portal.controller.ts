@@ -124,7 +124,13 @@ export const employeeAddComment = asyncHandler(async (req: Request, res: Respons
   const body = typeof req.body.body === 'string' ? req.body.body.trim() : '';
   const file = taskFileFrom(req);
   if (!body && !file) throw ApiError.badRequest('A message or a file is required');
-  return ok(res, await taskService.addComment(customerId, req.params.taskId, await employeeAuthor(req), body, file), 'Comment added', 201);
+  const replyToId = typeof req.body.replyToId === 'string' && req.body.replyToId ? req.body.replyToId : undefined;
+  return ok(
+    res,
+    await taskService.addComment(customerId, req.params.taskId, await employeeAuthor(req), body, file, replyToId),
+    'Comment added',
+    201
+  );
 });
 
 export const employeeToggleCommentReaction = asyncHandler(async (req: Request, res: Response) => {
