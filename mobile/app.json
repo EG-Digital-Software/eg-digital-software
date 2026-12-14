@@ -7,10 +7,8 @@
       "ios"
     ],
     "owner": "eg-eloma",
-    "version": "1.0.0",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "version": "1.0.1",
+    "runtimeVersion": "1.0.0",
     "updates": {
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
