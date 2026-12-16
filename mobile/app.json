@@ -7,7 +7,7 @@
       "ios"
     ],
     "owner": "eg-eloma",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "runtimeVersion": "1.0.0",
     "updates": {
       "checkAutomatically": "ON_LOAD",
