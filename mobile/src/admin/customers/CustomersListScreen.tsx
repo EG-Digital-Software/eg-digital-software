@@ -274,14 +274,14 @@ function CustomerRow({ c, onPress, onMore }: { c: AdminCustomer; onPress: () => 
   return (
     <Card onPress={onPress} style={{ padding: 14 }}>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Avatar name={c.companyName || customerName(c)} size={42} radius={12} />
+        <Avatar name={c.tradingAs || c.companyName || customerName(c)} size={42} radius={12} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <T w="s" size={15.5} numberOfLines={1}>
-            {c.companyName || customerName(c)}
+            {c.tradingAs || c.companyName || customerName(c)}
           </T>
-          {c.tradingAs && c.tradingAs !== c.companyName ? (
+          {c.tradingAs && c.companyName && c.tradingAs !== c.companyName ? (
             <Muted size={12.5} numberOfLines={1}>
-              T/A {c.tradingAs}
+              {c.companyName}
             </Muted>
           ) : null}
           <T mono size={11.5} color={colors.muted} style={{ marginTop: 2 }}>
