@@ -26,11 +26,12 @@ import { signImpersonationToken } from '../utils/tokens.js';
 import { pushToCustomer } from './push.service.js';
 
 /**
- * The customer-list filter. `ACTIVE`/`ARCHIVED` select the archive state; the
- * two account standings (`DORMANT`, `SUSPENDED`) narrow the non-archived set by
- * the *effective* status shown in the table — matching what the operator sees.
+ * The customer-list filter. `ALL` is every non-archived customer and `ARCHIVED`
+ * the archived ones; `ACTIVE`, `ACTIVE_TRIAL`, `DORMANT` and `SUSPENDED` narrow
+ * the non-archived set by the *effective* status shown in the table — matching
+ * what the operator sees.
  */
-export type CustomerListStatus = 'ACTIVE' | 'ARCHIVED' | 'DORMANT' | 'SUSPENDED' | 'ACTIVE_TRIAL';
+export type CustomerListStatus = 'ALL' | 'ACTIVE' | 'ARCHIVED' | 'DORMANT' | 'SUSPENDED' | 'ACTIVE_TRIAL';
 
 interface ListParams extends PageQuery {
   search?: string;
@@ -44,7 +45,7 @@ interface ListParams extends PageQuery {
 
 export async function listCustomers(params: ListParams) {
   const where: Prisma.CustomerWhereInput = {};
-  const status = params.status ?? 'ACTIVE';
+  const status = params.status ?? 'ALL';
 
   if (status === 'ARCHIVED') {
     where.status = CustomerStatus.ARCHIVED;
@@ -57,6 +58,20 @@ export async function listCustomers(params: ListParams) {
     } else if (status === 'ACTIVE_TRIAL') {
       // Active-Trial is a pinned override, so stored == effective.
       where.accountStatus = CustomerAccountStatus.ACTIVE_TRIAL;
+    } else if (status === 'ACTIVE') {
+      // Effective active: stored active and not lapsed into dormancy — a
+      // renewal still running, created within the grace period, or a recent invoice.
+      where.accountStatus = CustomerAccountStatus.ACTIVE;
+      // Kept inside AND so a name search (which sets where.OR) doesn't replace it.
+      where.AND = [
+        {
+          OR: [
+            { accountRenewedUntil: { gt: new Date() } },
+            { createdAt: { gte: dormancyCutoff() } },
+            { invoices: { some: { invoiceDate: { gte: dormancyCutoff() } } } },
+          ],
+        },
+      ];
     } else if (status === 'DORMANT') {
       // Effective dormant: pinned dormant, or active with no recent invoice.
       where.AND = [
@@ -74,7 +89,7 @@ export async function listCustomers(params: ListParams) {
         },
       ];
     }
-    // status === 'ACTIVE' keeps the whole non-archived set (unchanged default).
+    // status === 'ALL' keeps the whole non-archived set.
   }
 
   // businessType is a comma-separated list, so match by substring.

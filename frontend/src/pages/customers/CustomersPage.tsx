@@ -34,6 +34,7 @@ const ACCOUNT_STATUS: Record<
 };
 
 const STATUS_FILTERS = [
+  { value: 'ALL', label: 'All' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'ACTIVE_TRIAL', label: 'Active-Trial' },
   { value: 'DORMANT', label: 'Dormant' },
@@ -78,7 +79,7 @@ export default function CustomersPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('ACTIVE');
+  const [status, setStatus] = useState('ALL');
   const [businessType, setBusinessType] = useState('');
   const [archiving, setArchiving] = useState<Customer | null>(null);
   const [deleting, setDeleting] = useState<Customer | null>(null);
@@ -123,13 +124,13 @@ export default function CustomersPage() {
 
   const items = data?.items ?? [];
   const withOutstanding = items.filter((c) => invoiceSummary(c).variant === 'warning').length;
-  const statusLabel = STATUS_FILTERS.find((f) => f.value === status)?.label ?? 'Active';
-  const filtered = !!(debounced || businessType || status !== 'ACTIVE');
+  const statusLabel = STATUS_FILTERS.find((f) => f.value === status)?.label ?? 'All';
+  const filtered = !!(debounced || businessType || status !== 'ALL');
   const typeLabel = BUSINESS_TYPES.find((t) => t.value === businessType)?.label;
   const clearFilters = () => {
     setSearch('');
     setBusinessType('');
-    setStatus('ACTIVE');
+    setStatus('ALL');
     setPage(1);
   };
 
@@ -317,15 +318,15 @@ export default function CustomersPage() {
                                 background: AVATAR_COLORS[i % AVATAR_COLORS.length],
                               }}
                             >
-                              {initialsOf(c.companyName || customerName(c))}
+                              {initialsOf(c.tradingAs || c.companyName || customerName(c))}
                             </span>
                             <div style={{ minWidth: 0 }}>
                               <div className="truncate" style={{ fontWeight: 600 }}>
-                                {c.companyName || '—'}
+                                {c.tradingAs || c.companyName || '—'}
                               </div>
-                              {c.tradingAs && c.tradingAs !== c.companyName && (
+                              {c.tradingAs && c.companyName && c.tradingAs !== c.companyName && (
                                 <div className="muted truncate" style={{ fontSize: 12 }}>
-                                  T/A {c.tradingAs}
+                                  {c.companyName}
                                 </div>
                               )}
                               {c.businessType && (

@@ -202,7 +202,7 @@ export const listCustomerQuerySchema = z.object({
   search: z.string().optional(),
   /** "true" → match the search against the company / trading name only. */
   nameOnly: z.enum(['true', 'false']).optional(),
-  status: z.enum(['ACTIVE', 'ARCHIVED', 'DORMANT', 'SUSPENDED', 'ACTIVE_TRIAL']).optional(),
+  status: z.enum(['ALL', 'ACTIVE', 'ARCHIVED', 'DORMANT', 'SUSPENDED', 'ACTIVE_TRIAL']).optional(),
   businessType: z.string().optional(),
   sortBy: z
     .enum(['createdAt', 'companyName', 'firstName', 'clientId', 'creditScore'])

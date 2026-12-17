@@ -66,7 +66,7 @@ export default function LauncherPage() {
 
   const { data: results, isFetching } = useQuery({
     queryKey: ['launcher-search', term],
-    queryFn: () => customerApi.list({ search: term, nameOnly: 'true', pageSize: 50, status: 'ACTIVE' }),
+    queryFn: () => customerApi.list({ search: term, nameOnly: 'true', pageSize: 50, status: 'ALL' }),
     enabled: searching,
     staleTime: 15_000,
   });

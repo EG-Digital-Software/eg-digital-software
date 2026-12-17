@@ -159,7 +159,7 @@ export function InvoiceForm({
 
   const { data: customers } = useQuery({
     queryKey: ['customers', 'all'],
-    queryFn: () => customerApi.list({ pageSize: 100, status: 'ACTIVE' }),
+    queryFn: () => customerApi.list({ pageSize: 100, status: 'ALL' }),
   });
   const { data: nextReference } = useQuery({
     queryKey: ['invoices', 'next-reference'],
