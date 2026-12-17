@@ -921,10 +921,30 @@ model Task {
   reportDashboards   ReportDashboard[]
   websiteShowcases   WebsiteShowcase[]
   feedback           TaskFeedback?
+  seenBy             TaskSeen[]
 
   @@index([customerId])
   @@index([bucketId])
   @@index([dueDate])
+}
+
+/// How far each user has seen a task's activity — drives the red "new activity"
+/// dots on web. `userId` is polymorphic (admin / employee / client user id, the
+/// same way comment authors are stored). `seenUpTo` is the timestamp of the
+/// latest activity the user had on screen when they opened the task; anything
+/// by someone else after it counts as new. Kept on the server so opening a task
+/// in one browser or device clears its dot everywhere.
+model TaskSeen {
+  id        String   @id @default(uuid())
+  userId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    String
+  seenUpTo  DateTime
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, taskId])
+  @@index([userId])
+  @@index([taskId])
 }
 
 /// A note entry on a task — a chat-style thread, separate from Task Chat. Each

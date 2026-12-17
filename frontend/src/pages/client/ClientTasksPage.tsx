@@ -4,8 +4,7 @@ import { TaskBoard } from '@/components/tasks/TaskBoard';
 import { clientTaskApi } from '@/api/tasks';
 import { clientApi } from '@/api/client-portal';
 import { customerName } from '@/lib/customer';
-import { useAuth } from '@/store/auth';
-import { CLIENT_TASK_SUMMARY_KEY, isTaskUnseen, readSeen, taskActivityMeta, taskRowSeenKey } from '@/lib/taskSeen';
+import { CLIENT_TASK_SUMMARY_KEY, useClientUnseenCount } from '@/lib/taskSeen';
 
 const isOngoing = (p: string) => p === 'IN_PROGRESS' || p === 'ONGOING';
 
@@ -18,7 +17,6 @@ const isOngoing = (p: string) => p === 'IN_PROGRESS' || p === 'ONGOING';
  * their tasks — even by hitting /client/tasks directly.
  */
 export default function ClientTasksPage() {
-  const meId = useAuth((s) => s.user?.id);
   const { data: profile, isLoading } = useQuery({ queryKey: ['client', 'profile'], queryFn: clientApi.profile });
   const suspended = (profile?.accountStatusEffective ?? profile?.accountStatus) === 'SUSPENDED';
   const { data: tasks } = useQuery({
@@ -28,15 +26,14 @@ export default function ClientTasksPage() {
   });
 
   const all = tasks ?? [];
-  const meta = taskActivityMeta(all);
-  const seen = readSeen(taskRowSeenKey(meId, 'client'));
+  const unreadCount = useClientUnseenCount(!!profile && !suspended);
   const stats = [
     { label: 'Total', value: all.length },
     { label: 'Ongoing', value: all.filter((t) => isOngoing(t.progress)).length, color: 'var(--vT)' },
     { label: 'Not started', value: all.filter((t) => t.progress === 'NOT_STARTED').length },
     {
       label: 'Unread updates',
-      value: Object.entries(meta).filter(([id, m]) => isTaskUnseen(id, m, seen, meId)).length,
+      value: unreadCount,
       color: 'var(--rT)',
     },
   ];

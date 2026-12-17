@@ -18,6 +18,7 @@ import feedbackRoutes from './feedback.routes.js';
 import clientUploadRoutes from './clientUpload.routes.js';
 import hrEmployeeRoutes from './hrEmployee.routes.js';
 import hrAdminRoutes from './hrAdmin.routes.js';
+import taskSeenRoutes from './taskSeen.routes.js';
 import * as socialCtrl from '../controllers/social.controller.js';
 
 const router = Router();
@@ -44,6 +45,7 @@ router.use('/admin/hr', hrAdminRoutes);
 router.use('/employee', employeeRoutes);
 router.use('/admin', adminRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/task-seen', taskSeenRoutes);
 router.use('/geo', geoRoutes);
 router.use('/abn', abnRoutes);
 router.use('/files', fileRoutes);

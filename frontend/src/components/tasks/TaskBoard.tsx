@@ -38,7 +38,7 @@ import {
   LABEL_COLOR_TOKENS,
   TASK_TEAMS,
 } from '@/lib/tasks';
-import { isTaskUnseen, taskActivityMeta, taskRowSeenKey, writeSeen } from '@/lib/taskSeen';
+import { taskActivityMeta, useTaskSeen } from '@/lib/taskSeen';
 import { GridView } from './GridView';
 import { ScheduleView } from './ScheduleView';
 import { TaskDialog } from './TaskDialog';
@@ -116,48 +116,20 @@ export function TaskBoard({ api, scopeKey, customerName, readOnly = false, group
   const users = usersQ.data ?? [];
 
   // ── Per-task "new activity" highlight ───────────────────
-  // Activity signature + latest actor per task (see taskActivityMeta).
-  const taskMeta = useMemo(() => taskActivityMeta((board?.buckets ?? []).flatMap((b) => b.tasks)), [board]);
+  // Newest activity (anyone / someone else) per task — see taskActivityMeta.
+  const taskMeta = useMemo(() => taskActivityMeta((board?.buckets ?? []).flatMap((b) => b.tasks), meId), [board, meId]);
+  const { isUnseen, markSeen } = useTaskSeen();
 
-  const rowSeenKey = taskRowSeenKey(meId, scopeKey);
-  const [seenTasks, setSeenTasks] = useState<Record<string, string>>({});
-  const seenLoaded = useRef(false);
+  // Opening a task marks it seen (on the server, so every device clears) — on
+  // open and for any change that lands while it's open.
+  const openTaskId = dialog?.taskId;
+  const openTaskLastTs = openTaskId ? taskMeta[openTaskId]?.lastTs : undefined;
   useEffect(() => {
-    if (seenLoaded.current || !board) return;
-    seenLoaded.current = true;
-    try {
-      const raw = localStorage.getItem(rowSeenKey);
-      if (raw) setSeenTasks(JSON.parse(raw));
-      // No map yet = nothing opened on this board, so every task with someone
-      // else's activity shows as new until it's opened.
-    } catch {
-      /* ignore */
-    }
-  }, [board, rowSeenKey]);
+    if (openTaskId && openTaskLastTs) markSeen(openTaskId, openTaskLastTs);
+  }, [openTaskId, openTaskLastTs, markSeen]);
 
-  // Opening a task (dialog) marks it seen for this user — on open and for any
-  // change that lands while it's open — so viewing it clears its highlight.
-  useEffect(() => {
-    const id = dialog?.taskId;
-    if (!seenLoaded.current || !id) return;
-    const sig = taskMeta[id]?.sig;
-    if (sig === undefined) return;
-    setSeenTasks((s) => {
-      if (s[id] === sig) return s;
-      const next = { ...s, [id]: sig };
-      writeSeen(rowSeenKey, next);
-      return next;
-    });
-  }, [dialog?.taskId, taskMeta, rowSeenKey]);
-
-  // A task is highlighted for me when its activity changed since I last opened it
-  // AND I'm not the one who made that latest change.
-  const isTaskUpdated = (taskId: string) => {
-    if (!seenLoaded.current) return false;
-    const m = taskMeta[taskId];
-    if (!m) return false;
-    return isTaskUnseen(taskId, m, seenTasks, meId);
-  };
+  // A task is highlighted when someone else did something on it after what I've seen.
+  const isTaskUpdated = (taskId: string) => isUnseen(taskId, taskMeta[taskId]);
   const openTask = (t: { id: string }) => setDialog({ mode: 'edit', taskId: t.id });
   // Employee portal customer selector: a customer's box stays red while any of
   // its tasks has activity the user hasn't opened — same rule as the rows.

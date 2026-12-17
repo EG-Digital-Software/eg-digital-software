@@ -1,56 +1,41 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/store/auth';
+import { api } from '@/api/client';
 import { adminApi } from '@/api/resources';
 import { clientApi } from '@/api/client-portal';
 import type { TaskApi } from '@/api/tasks';
+import type { ApiEnvelope } from '@/types';
 
-// ── "New activity" seen-state, shared by the task board and the sidebar ──────
-// What a user has already seen is kept per user in localStorage: one map per
-// board (task id → activity signature at the time it was opened). Writes go
-// through writeSeen() so other components in this tab (the sidebar Tasks dot)
-// hear about them; the native `storage` event covers other tabs.
+// ── "New activity" red dots, shared by the task board and the sidebar ────────
+// What each user has seen is kept on the server (TaskSeen): per task, the time
+// of the newest activity they had on screen when they opened it. Anything by
+// someone else after that is new. Because it lives on the server, opening a
+// task in one browser or device clears its dot everywhere, and a fresh browser
+// doesn't light up old activity.
 
-const SEEN_EVENT = 'task-seen-change';
+/** How often the dot feeds are refreshed (also on window focus). */
+const ACTIVITY_POLL_MS = 8_000;
 
-export function writeSeen(key: string, value: Record<string, string>) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* ignore */
-  }
-  // Deferred: callers may write from inside a state updater, where updating
-  // another component synchronously isn't allowed.
-  queueMicrotask(() => window.dispatchEvent(new Event(SEEN_EVENT)));
+interface SeenState {
+  /** Activity at or before this counts as seen for tasks never opened. */
+  baseline: string;
+  /** task id → ISO time of the newest activity the user has seen. */
+  seen: Record<string, string>;
 }
 
-export function readSeen(key: string): Record<string, string> | null {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as Record<string, string>) : null;
-  } catch {
-    return null;
-  }
-}
+const seenKey = (meId: string | undefined) => ['task-seen', meId ?? 'anon'] as const;
 
-/** Bumps whenever any seen-map changes (this tab or another), so readers re-read. */
-function useSeenVersion() {
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const bump = () => setVersion((v) => v + 1);
-    window.addEventListener(SEEN_EVENT, bump);
-    window.addEventListener('storage', bump);
-    return () => {
-      window.removeEventListener(SEEN_EVENT, bump);
-      window.removeEventListener('storage', bump);
-    };
-  }, []);
-  return version;
-}
+const seenApi = {
+  list: async () => (await api.get<ApiEnvelope<SeenState>>('/task-seen')).data.data,
+  mark: async (taskId: string, upTo: string) => {
+    await api.post('/task-seen', { taskId, upTo });
+  },
+};
 
-export const taskRowSeenKey = (meId: string | undefined, scopeKey: string) => `taskRowSeen:v2:${meId ?? 'anon'}:${scopeKey}`;
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0);
 
-/** The activity fields of a task — what the board and the admin activity feed both carry. */
+/** The activity fields of a task — what the board and the activity feeds all carry. */
 export interface ActivityTask {
   id: string;
   createdAt?: string;
@@ -61,114 +46,140 @@ export interface ActivityTask {
   approvals?: { createdAt: string; requestedById: string; decidedAt?: string | null; decidedById?: string | null; status: string }[];
 }
 
-export type TaskActivityMeta = Record<string, { sig: string; lastActor: string | null; lastTs: string }>;
-
 /**
- * For each task: a signature of its activity (task creation + comments, notes,
- * attachments, approval requests/decisions), WHO did the most recent one and
- * when. Every event carries an actor, so everyone except the person who made
- * the change can be notified.
+ * Per task: `lastTs` — the newest activity of anyone (what opening the task
+ * marks as seen), and `lastOtherTs` — the newest activity by someone other than
+ * me (what can make the dot red). Activity = task creation, comments, notes,
+ * attachments, approval requests and decisions.
  */
-export function taskActivityMeta(tasks: ActivityTask[]): TaskActivityMeta {
+export type TaskActivityMeta = Record<string, { lastTs: string; lastOtherTs: string }>;
+
+export function taskActivityMeta(tasks: ActivityTask[], meId: string | undefined): TaskActivityMeta {
   const map: TaskActivityMeta = {};
   for (const t of tasks) {
-    const events: { ts: string; actor: string | null }[] = [];
-    if (t.createdAt) events.push({ ts: t.createdAt, actor: t.createdById ?? null });
-    for (const c of t.comments ?? []) events.push({ ts: c.createdAt, actor: c.authorId });
-    for (const n of t.notes ?? []) events.push({ ts: n.createdAt, actor: n.authorId });
-    for (const a of t.attachments ?? []) events.push({ ts: a.createdAt, actor: a.uploadedById ?? null });
+    let lastTs = '';
+    let lastOtherTs = '';
+    const add = (ts: string | null | undefined, actor: string | null | undefined) => {
+      if (!ts) return;
+      if (ms(ts) > ms(lastTs)) lastTs = ts;
+      if (actor !== meId && ms(ts) > ms(lastOtherTs)) lastOtherTs = ts;
+    };
+    add(t.createdAt, t.createdById ?? null);
+    for (const c of t.comments ?? []) add(c.createdAt, c.authorId);
+    for (const n of t.notes ?? []) add(n.createdAt, n.authorId);
+    for (const a of t.attachments ?? []) add(a.createdAt, a.uploadedById ?? null);
     for (const ap of t.approvals ?? []) {
-      events.push({ ts: ap.createdAt, actor: ap.requestedById });
-      if (ap.decidedAt) events.push({ ts: ap.decidedAt, actor: ap.decidedById ?? null });
+      add(ap.createdAt, ap.requestedById);
+      add(ap.decidedAt, ap.decidedById ?? null);
     }
-    let last = events[0];
-    for (const e of events) if (e.ts > (last?.ts ?? '')) last = e;
-    // Approval statuses are folded in so reopen/decision also changes the sig.
-    const sig = `${events.length}:${last?.ts ?? ''}:${(t.approvals ?? []).map((a) => a.status).join(',')}`;
-    map[t.id] = { sig, lastActor: last?.actor ?? null, lastTs: last?.ts ?? '' };
+    map[t.id] = { lastTs, lastOtherTs };
   }
   return map;
 }
 
-/** What new activity is measured from when a task is opened: the latest activity
- *  time and approval statuses in the signature the user last saw (`ts` is '' when
- *  they never opened it, so everything by others counts as new). */
-export type NewSince = { ts: string; statuses: string | null };
+/** True when someone else did something on the task after what the user has seen. */
+function unseen(id: string, m: TaskActivityMeta[string] | undefined, state: SeenState | undefined) {
+  if (!m || !state || !m.lastOtherTs) return false;
+  const seenUpTo = Math.max(ms(state.seen[id]), ms(state.baseline));
+  return ms(m.lastOtherTs) > seenUpTo;
+}
 
-/** Reads a seen-signature (`count:lastTs:statuses`) back into a NewSince. */
-export function newSinceFromSig(sig: string | undefined): NewSince {
-  if (!sig) return { ts: '', statuses: null };
-  const a = sig.indexOf(':');
-  const b = sig.lastIndexOf(':');
-  if (a < 0 || b <= a) return { ts: '', statuses: null };
-  // The timestamp itself contains colons; statuses never do.
-  return { ts: sig.slice(a + 1, b), statuses: sig.slice(b + 1) };
+/** Optimistically move a task's seen mark forward in the cache, then save it. */
+function markSeenNow(qc: QueryClient, meId: string | undefined, taskId: string, upTo: string, impersonating: boolean) {
+  if (!meId || !upTo) return;
+  let changed = false;
+  qc.setQueryData<SeenState>(seenKey(meId), (s) => {
+    if (!s || ms(s.seen[taskId]) >= ms(upTo)) return s;
+    changed = true;
+    return { ...s, seen: { ...s.seen, [taskId]: upTo } };
+  });
+  // An admin viewing a client's portal must not clear that client's dots.
+  if (!changed || impersonating) return;
+  seenApi.mark(taskId, upTo).catch(() => {
+    // Not saved — refetch so the dot reflects what the server really has.
+    void qc.invalidateQueries({ queryKey: seenKey(meId) });
+  });
 }
 
 /**
- * True when a task has activity this user hasn't opened: its signature changed
- * since they last opened it, or they never opened it at all — unless the latest
- * change was their own.
+ * The signed-in user's seen state plus helpers. Every dot (rows, sidebar,
+ * company picker) reads the same cached query, so they all clear together.
  */
-export function isTaskUnseen(
-  id: string,
-  m: TaskActivityMeta[string],
-  seen: Record<string, string> | null,
-  meId: string | undefined
-) {
-  if (m.lastActor === meId) return false;
-  return seen?.[id] !== m.sig;
+export function useTaskSeen() {
+  const meId = useAuth((s) => s.user?.id);
+  const impersonating = useAuth((s) => !!s.impersonation);
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: seenKey(meId),
+    queryFn: seenApi.list,
+    enabled: !!meId,
+    // Picks up tasks opened on another device / tab.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+  const isUnseen = useCallback((id: string, m: TaskActivityMeta[string] | undefined) => unseen(id, m, data), [data]);
+  const markSeen = useCallback(
+    (taskId: string, upTo: string) => markSeenNow(qc, meId, taskId, upTo, impersonating),
+    [qc, meId, impersonating]
+  );
+  return { ready: !!data, isUnseen, markSeen };
 }
 
 /**
- * Sidebar dot for the client/employee portals: true while any task on the
- * user's board has activity they haven't opened (same rule as the red dot on
- * the task rows). Shares the board query with the Tasks page.
+ * Sidebar dot for the employee portal: true while any task on the user's board
+ * has activity they haven't opened (same rule as the red dot on the task rows).
+ * Shares the board query with the Tasks page.
  */
-export function useBoardHasNewActivity(api: TaskApi, scopeKey: string, enabled = true) {
+export function useBoardHasNewActivity(taskApi: TaskApi, scopeKey: string, enabled = true) {
   const meId = useAuth((s) => s.user?.id);
   const { data: board } = useQuery({
     queryKey: ['tasks', scopeKey],
-    queryFn: () => api.board(),
+    queryFn: () => taskApi.board(),
     enabled: enabled && !!meId,
-    refetchInterval: 20_000,
+    refetchInterval: ACTIVITY_POLL_MS,
     refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
-  const version = useSeenVersion();
+  const { ready, isUnseen } = useTaskSeen();
   return useMemo(() => {
-    if (!enabled || !meId || !board) return false;
-    const meta = taskActivityMeta(board.buckets.flatMap((b) => b.tasks));
-    const seen = readSeen(taskRowSeenKey(meId, scopeKey));
-    return Object.entries(meta).some(([id, m]) => isTaskUnseen(id, m, seen, meId));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board, enabled, meId, scopeKey, version]);
+    if (!enabled || !meId || !board || !ready) return false;
+    const meta = taskActivityMeta(board.buckets.flatMap((b) => b.tasks), meId);
+    return Object.entries(meta).some(([id, m]) => isUnseen(id, m));
+  }, [board, enabled, meId, ready, isUnseen]);
 }
 
 /** Shared query key for the client's lightweight task list (dashboard + nav dot). */
 export const CLIENT_TASK_SUMMARY_KEY = ['client', 'task-summary'] as const;
 
 /**
- * Client portal nav dot: same rule as useBoardHasNewActivity, but driven by the
- * lightweight task summary instead of the full board, so the header poll stays
- * cheap. The dashboard reads the same cached query.
+ * Client portal: how many tasks have activity the client hasn't opened. Driven
+ * by the lightweight task summary instead of the full board, so the header poll
+ * stays cheap. The dashboard and the Tasks page read the same cached query.
  */
-export function useClientTaskActivity(enabled = true) {
+export function useClientUnseenCount(enabled = true) {
   const meId = useAuth((s) => s.user?.id);
   const { data: tasks } = useQuery({
     queryKey: CLIENT_TASK_SUMMARY_KEY,
     queryFn: clientApi.taskSummary,
     enabled: enabled && !!meId,
-    refetchInterval: 20_000,
+    refetchInterval: ACTIVITY_POLL_MS,
     refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
-  const version = useSeenVersion();
+  const { ready, isUnseen } = useTaskSeen();
   return useMemo(() => {
-    if (!enabled || !meId || !tasks) return false;
-    const meta = taskActivityMeta(tasks);
-    const seen = readSeen(taskRowSeenKey(meId, 'client'));
-    return Object.entries(meta).some(([id, m]) => isTaskUnseen(id, m, seen, meId));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, enabled, meId, version]);
+    if (!enabled || !meId || !tasks || !ready) return 0;
+    const meta = taskActivityMeta(tasks, meId);
+    return Object.entries(meta).filter(([id, m]) => isUnseen(id, m)).length;
+  }, [tasks, enabled, meId, ready, isUnseen]);
+}
+
+/** Client portal nav dot. */
+export function useClientTaskActivity(enabled = true) {
+  return useClientUnseenCount(enabled) > 0;
 }
 
 /**
@@ -183,23 +194,18 @@ export function useAdminTaskActivity() {
     queryKey: ['admin', 'task-activity', 'tasks'],
     queryFn: () => adminApi.taskActivityByTask(),
     enabled: !!meId,
-    refetchInterval: 20_000,
+    refetchInterval: ACTIVITY_POLL_MS,
     refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
-  const version = useSeenVersion();
+  const { ready, isUnseen } = useTaskSeen();
   const companies = useMemo(() => {
     const out = new Set<string>();
-    if (!meId || !tasks) return out;
-    const byClient = new Map<string, ActivityTask[]>();
-    for (const t of tasks) byClient.set(t.clientId, [...(byClient.get(t.clientId) ?? []), t]);
-    for (const [clientId, list] of byClient) {
-      // Admin boards are scoped per customer by clientId (see TaskBoard scopeKey).
-      const seen = readSeen(taskRowSeenKey(meId, clientId));
-      const meta = taskActivityMeta(list);
-      if (Object.entries(meta).some(([id, m]) => isTaskUnseen(id, m, seen, meId))) out.add(clientId);
-    }
+    if (!meId || !tasks || !ready) return out;
+    const meta = taskActivityMeta(tasks, meId);
+    for (const t of tasks) if (isUnseen(t.id, meta[t.id])) out.add(t.clientId);
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, meId, version]);
+  }, [tasks, meId, ready, isUnseen]);
   return { any: companies.size > 0, companyHasNew: (clientId: string) => companies.has(clientId) };
 }
