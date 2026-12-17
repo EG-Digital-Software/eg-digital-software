@@ -1,54 +1,63 @@
-import { useEffect, useMemo, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { api } from '../../api/client';
 import { taskActivityByTask, type ActivityTask, type AdminTask } from '../../api/admin/tasks';
 import type { TaskApproval } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
 
 /**
  * "New activity" seen-state for the admin boards — the phone's copy of the web's
- * lib/taskSeen.ts. Per user and customer board: task id → the activity signature
- * when the admin last opened it. Kept on the device only (the web keeps its copy
- * in the browser), so nothing is written to the database.
+ * lib/taskSeen.ts. What each user has seen is kept on the server (TaskSeen): per
+ * task, the time of the newest activity they had on screen when they opened it.
+ * Opening a task on the phone clears its dot on the web too, and the other way round.
  */
 
-type SeenMap = Record<string, string>;
-const maps: Record<string, SeenMap> = {};
-const loading: Record<string, Promise<void>> = {};
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
-
-const storageKey = (meId: string, clientId: string) => `admin-taskRowSeen:v2:${meId}:${clientId}`;
-
-function ensureLoaded(meId: string, clientId: string) {
-  const k = storageKey(meId, clientId);
-  if (maps[k] || k in loading) return loading[k] ?? Promise.resolve();
-  loading[k] = AsyncStorage.getItem(k)
-    .then((raw) => {
-      maps[k] = raw ? (JSON.parse(raw) as SeenMap) : {};
-    })
-    .catch(() => {
-      maps[k] = {};
-    })
-    .finally(() => emit());
-  return loading[k]!;
+interface SeenState {
+  /** Activity at or before this counts as seen for tasks never opened. */
+  baseline: string;
+  /** task id → ISO time of the newest activity the user has seen. */
+  seen: Record<string, string>;
 }
 
-function useVersion() {
-  const [v, setV] = useState(0);
-  useEffect(() => {
-    const l = () => setV((x) => x + 1);
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
-  }, []);
-  return v;
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0);
+const seenKey = (meId: string | undefined, demo: boolean) => ['task-seen', meId ?? 'anon', demo ? 'demo' : 'live'] as const;
+
+function useSeenState() {
+  const { user, inDemo } = useAuth();
+  const meId = user?.id;
+  const key = seenKey(meId, inDemo);
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<SeenState>('/task-seen'),
+    enabled: !!meId,
+    // Picks up tasks opened on the web or another phone.
+    refetchInterval: 30_000,
+    staleTime: 0,
+  });
+  return { meId, key, state: q.data };
 }
 
-// ─── Activity signature (same rules as the web) ──────────
+/** Optimistically move a task's seen mark forward, then save it on the server. */
+function markSeenNow(qc: QueryClient, key: readonly unknown[], taskId: string, upTo: string) {
+  if (!upTo) return;
+  let changed = false;
+  qc.setQueryData<SeenState>(key, (s) => {
+    if (!s || ms(s.seen[taskId]) >= ms(upTo)) return s;
+    changed = true;
+    return { ...s, seen: { ...s.seen, [taskId]: upTo } };
+  });
+  if (!changed) return;
+  api.post('/task-seen', { taskId, upTo }).catch(() => {
+    void qc.invalidateQueries({ queryKey: key });
+  });
+}
 
-export type ActivityMeta = { sig: string; lastActor: string | null; lastTs: string };
+/** Where a task's unseen activity starts: the later of its seen mark and the baseline. */
+const seenFrom = (id: string, state: SeenState) => Math.max(ms(state.seen[id]), ms(state.baseline));
+
+// ─── Activity (same rules as the web) ────────────────────
+
+export type ActivityMeta = { lastTs: string; lastOtherTs: string };
 
 type ActivityEvent = { ts: string; actor: string | null };
 
@@ -65,69 +74,62 @@ function eventsOf(t: ActivityTask): ActivityEvent[] {
   return events;
 }
 
-export function activityMeta(t: ActivityTask): ActivityMeta {
-  const events = eventsOf(t);
-  let last = events[0];
-  for (const e of events) if (e.ts > (last?.ts ?? '')) last = e;
-  const sig = `${events.length}:${last?.ts ?? ''}:${(t.approvals ?? []).map((a) => a.status).join(',')}`;
-  return { sig, lastActor: last?.actor ?? null, lastTs: last?.ts ?? '' };
+/** Newest activity of anyone (what opening marks seen) and of someone other than me (what lights the dot). */
+export function activityMeta(t: ActivityTask, meId?: string): ActivityMeta {
+  let lastTs = '';
+  let lastOtherTs = '';
+  for (const e of eventsOf(t)) {
+    if (ms(e.ts) > ms(lastTs)) lastTs = e.ts;
+    if (e.actor !== meId && ms(e.ts) > ms(lastOtherTs)) lastOtherTs = e.ts;
+  }
+  return { lastTs, lastOtherTs };
 }
 
-const isUnseen = (id: string, m: ActivityMeta, seen: SeenMap | undefined, meId: string | undefined) => m.lastActor !== meId && seen?.[id] !== m.sig;
+const isUnseen = (t: ActivityTask, state: SeenState | undefined, meId: string | undefined) => {
+  if (!state) return false;
+  const m = activityMeta(t, meId);
+  return !!m.lastOtherTs && ms(m.lastOtherTs) > seenFrom(t.id, state);
+};
 
 /**
  * How many things others did on a task since the admin last opened it (messages,
- * notes, files, approvals…) — the number shown on its badge. At least 1 while it
- * has unseen activity (e.g. only an approval status changed).
+ * notes, files, approvals…) — the number shown on its badge.
  */
-function unseenCount(t: ActivityTask, seen: SeenMap | undefined, meId: string | undefined): number {
-  const m = activityMeta(t);
-  if (!isUnseen(t.id, m, seen, meId)) return 0;
-  const since = newSinceFromSig(seen?.[t.id]).ts;
-  const n = eventsOf(t).filter((e) => e.ts > since && e.actor !== meId).length;
-  return Math.max(1, n);
+function unseenCount(t: ActivityTask, state: SeenState | undefined, meId: string | undefined): number {
+  if (!state || !isUnseen(t, state, meId)) return 0;
+  const from = seenFrom(t.id, state);
+  return Math.max(1, eventsOf(t).filter((e) => ms(e.ts) > from && e.actor !== meId).length);
 }
 
 export type NewSince = { ts: string; statuses: string | null };
 
-/** Reads a seen-signature (`count:lastTs:statuses`) back into a NewSince. */
-export function newSinceFromSig(sig: string | undefined): NewSince {
-  if (!sig) return { ts: '', statuses: null };
-  const a = sig.indexOf(':');
-  const b = sig.lastIndexOf(':');
-  if (a < 0 || b <= a) return { ts: '', statuses: null };
-  return { ts: sig.slice(a + 1, b), statuses: sig.slice(b + 1) };
-}
-
 // ─── One board ────────────────────────────────────────────
 
-/** Seen-state of one customer's board for the signed-in admin. */
-export function useBoardSeen(clientId: string) {
-  const meId = useAuth().user?.id;
-  useVersion();
-  useEffect(() => {
-    if (meId) void ensureLoaded(meId, clientId);
-  }, [meId, clientId]);
-  const k = meId ? storageKey(meId, clientId) : '';
-  const seen = maps[k];
-  const ready = !!seen;
+/** Seen-state for the signed-in admin (seen marks are per task, so any board shares them). */
+export function useBoardSeen(_clientId: string) {
+  const qc = useQueryClient();
+  const { meId, key, state } = useSeenState();
+  const ready = !!state;
+  const keyStr = key.join('|');
+  const markOpened = useCallback(
+    (t: ActivityTask) => {
+      if (!state) return;
+      markSeenNow(qc, key, t.id, activityMeta(t, meId).lastTs);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [qc, state, meId, keyStr]
+  );
   return {
     ready,
     /** Activity on this task the admin hasn't opened (and didn't make). */
-    isUpdated: (t: ActivityTask) => ready && isUnseen(t.id, activityMeta(t), seen, meId),
+    isUpdated: (t: ActivityTask) => isUnseen(t, state, meId),
     /** How many new things others did on this task since it was last opened (0 = none). */
-    newCount: (t: ActivityTask) => (ready ? unseenCount(t, seen, meId) : 0),
+    newCount: (t: ActivityTask) => unseenCount(t, state, meId),
     /** Where its unseen activity starts (null when there is none). */
-    newSince: (t: ActivityTask): NewSince | null => (ready && isUnseen(t.id, activityMeta(t), seen, meId) ? newSinceFromSig(seen?.[t.id]) : null),
-    /** Record the task's current activity as seen. */
-    markOpened: (t: ActivityTask) => {
-      if (!ready || !k) return;
-      const sig = activityMeta(t).sig;
-      if (maps[k]![t.id] === sig) return;
-      maps[k] = { ...maps[k], [t.id]: sig };
-      AsyncStorage.setItem(k, JSON.stringify(maps[k])).catch(() => undefined);
-      emit();
-    },
+    newSince: (t: ActivityTask): NewSince | null =>
+      state && isUnseen(t, state, meId) ? { ts: new Date(seenFrom(t.id, state)).toISOString(), statuses: null } : null,
+    /** Record the task's current activity as seen (on the server, so every device clears). */
+    markOpened,
   };
 }
 
@@ -135,26 +137,17 @@ export function useBoardSeen(clientId: string) {
 
 /** Which customers have task activity this admin hasn't opened, with counts. */
 export function useAdminTaskActivity() {
-  const meId = useAuth().user?.id;
-  const version = useVersion();
-  const q = useQuery({ queryKey: ['admin-tasks', 'activity'], queryFn: taskActivityByTask, enabled: !!meId, refetchInterval: 20_000 });
-  const clientIds = useMemo(() => [...new Set((q.data ?? []).map((t) => t.clientId))], [q.data]);
-  useEffect(() => {
-    if (meId) clientIds.forEach((c) => void ensureLoaded(meId, c));
-  }, [meId, clientIds]);
+  const { meId, state } = useSeenState();
+  const q = useQuery({ queryKey: ['admin-tasks', 'activity'], queryFn: taskActivityByTask, enabled: !!meId, refetchInterval: 8_000 });
   /** clientId → number of its tasks with unseen activity. */
   const companies = useMemo(() => {
     const out = new Map<string, number>();
-    if (!meId) return out;
+    if (!meId || !state) return out;
     for (const t of q.data ?? []) {
-      const seen = maps[storageKey(meId, t.clientId)];
-      if (!seen) continue;
-      if (isUnseen(t.id, activityMeta(t), seen, meId)) out.set(t.clientId, (out.get(t.clientId) ?? 0) + 1);
+      if (isUnseen(t, state, meId)) out.set(t.clientId, (out.get(t.clientId) ?? 0) + 1);
     }
     return out;
-    // `version` re-reads the seen maps when they change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q.data, meId, version]);
+  }, [q.data, meId, state]);
   let total = 0;
   companies.forEach((n) => (total += n));
   return {

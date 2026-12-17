@@ -1,69 +1,87 @@
 import { useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
+import { api, getSession } from '../api/client';
 import type { Task } from '../api/types';
 
 /**
- * Per-device "read up to" marker for each task chat: the id of the last
- * message the user has seen. Kept on the phone only (the web app likewise keeps
- * its seen-state in the browser) — nothing is written to the database.
+ * "Read up to" mark for each task chat, kept on the server (TaskSeen) — the same
+ * marks the web's red dots use. Per task: the time of the newest activity the
+ * user has seen. Reading a chat on the phone clears the dot on the web too, and
+ * opening the task on the web clears it here.
  */
-type SeenMap = Record<string, string>;
+interface SeenState {
+  /** Activity at or before this counts as seen for tasks never opened. */
+  baseline: string;
+  /** task id → ISO time of the newest activity the user has seen. */
+  seen: Record<string, string>;
+}
 
-let storageKey: string | null = null;
-let seen: SeenMap = {};
+let state: SeenState | null = null;
+let loadedFor: string | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
+let appStateSub: { remove: () => void } | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-export async function loadSeen(userId: string | null) {
-  storageKey = userId ? `eg:seen:${userId}` : null;
-  seen = {};
-  if (storageKey) {
-    try {
-      seen = JSON.parse((await AsyncStorage.getItem(storageKey)) ?? '{}') as SeenMap;
-    } catch {
-      seen = {};
-    }
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0);
+
+async function refresh() {
+  const forUser = loadedFor;
+  if (!forUser) return;
+  try {
+    const next = await api.get<SeenState>('/task-seen');
+    // Ignore a reply that lands after the user changed.
+    if (loadedFor !== forUser) return;
+    // Keep marks made on this phone that the server hasn't confirmed yet.
+    const merged = { ...next.seen };
+    for (const [id, ts] of Object.entries(state?.seen ?? {})) if (ms(ts) > ms(merged[id])) merged[id] = ts;
+    state = { baseline: next.baseline, seen: merged };
+    emit();
+  } catch {
+    /* offline — keep what we have */
   }
-  emit();
 }
 
-/** Marker = "<message id>@<its time>", so it still works if that message is deleted later. */
-const markerOf = (c: { id: string; createdAt: string }) => `${c.id}@${c.createdAt}`;
+/** Load the signed-in user's marks (and keep them fresh while signed in). */
+export async function loadSeen(userId: string | null) {
+  loadedFor = userId;
+  state = null;
+  if (timer) clearInterval(timer);
+  timer = null;
+  appStateSub?.remove();
+  appStateSub = null;
+  emit();
+  if (!userId) return;
+  // Picks up chats read on the web or another phone.
+  timer = setInterval(() => void refresh(), 30_000);
+  appStateSub = AppState.addEventListener('change', (s) => {
+    if (s === 'active') void refresh();
+  });
+  await refresh();
+}
 
+/** Where a task's unread messages start: the later of its mark and the baseline. */
+const readFrom = (taskId: string) => (state ? Math.max(ms(state.seen[taskId]), ms(state.baseline)) : Infinity);
+
+/** Mark the task's chat as read up to its latest message. */
 export function markSeen(task: Task) {
   const last = task.comments[task.comments.length - 1];
-  if (!last || seen[task.id] === markerOf(last)) return;
-  seen = { ...seen, [task.id]: markerOf(last) };
+  if (!state || !last || ms(last.createdAt) <= readFrom(task.id)) return;
+  state = { ...state, seen: { ...state.seen, [task.id]: last.createdAt } };
   emit();
-  if (storageKey) AsyncStorage.setItem(storageKey, JSON.stringify(seen)).catch(() => undefined);
+  // An admin looking at a customer's portal must not clear that customer's dots.
+  if (getSession()?.admin) return;
+  api.post('/task-seen', { taskId: task.id, upTo: last.createdAt }).catch(() => undefined);
 }
 
-/** Messages from other people after the user's read marker on this device. */
+/** Messages from other people after the user's read mark (0 until marks load). */
 export function unreadCount(task: Task, meId?: string): number {
-  const marker = seen[task.id];
-  let from: number;
-  if (!marker) {
-    // Never opened on this device: only flag the latest few, so a fresh install
-    // doesn't light up every old conversation.
-    from = Math.max(0, task.comments.length - 3);
-  } else {
-    const at = marker.indexOf('@');
-    const id = at >= 0 ? marker.slice(0, at) : marker;
-    const idx = task.comments.findIndex((c) => c.id === id);
-    if (idx >= 0) from = idx + 1;
-    else if (at >= 0) {
-      // The last-read message was deleted: count what came after its time.
-      const time = marker.slice(at + 1);
-      return task.comments.filter((c) => c.createdAt > time && c.authorId !== meId).length;
-    } else {
-      // Old marker (id only) whose message is gone: flag just the latest few.
-      from = Math.max(0, task.comments.length - 3);
-    }
-  }
-  return task.comments.slice(from).filter((c) => c.authorId !== meId).length;
+  if (!state) return 0;
+  const from = readFrom(task.id);
+  return task.comments.filter((c) => ms(c.createdAt) > from && c.authorId !== meId).length;
 }
 
-/** Re-render when read markers change. */
+/** Re-render when read marks change. */
 export function useSeenVersion() {
   const [v, setV] = useState(0);
   useEffect(() => {

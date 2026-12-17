@@ -17,6 +17,7 @@ import { colors } from '../../theme';
 import { LIST_KEY, SheetTitle, customerKey, invoiceSummary, primaryAddress, statusOf } from './common';
 
 const STATUS_FILTERS: { value: CustomerStatusFilter; label: string }[] = [
+  { value: 'ALL', label: 'All' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'ACTIVE_TRIAL', label: 'Active-Trial' },
   { value: 'DORMANT', label: 'Dormant' },
@@ -40,7 +41,7 @@ export default function CustomersListScreen() {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [status, setStatus] = useState<CustomerStatusFilter>('ACTIVE');
+  const [status, setStatus] = useState<CustomerStatusFilter>('ALL');
   const [businessType, setBusinessType] = useState('');
   const [sort, setSort] = useState<SortKey>('clientId');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -71,7 +72,7 @@ export default function CustomersListScreen() {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.meta.total ?? 0;
   const withOutstanding = items.filter((c) => invoiceSummary(c).kind === 'warn').length;
-  const filtered = !!(debounced || businessType || status !== 'ACTIVE');
+  const filtered = !!(debounced || businessType || status !== 'ALL');
   const statusLabel = STATUS_FILTERS.find((f) => f.value === status)?.label ?? 'Active';
   const typeLabel = BUSINESS_TYPES.find((t) => t.value === businessType)?.label;
 
@@ -109,7 +110,7 @@ export default function CustomersListScreen() {
   const clearFilters = () => {
     setSearch('');
     setBusinessType('');
-    setStatus('ACTIVE');
+    setStatus('ALL');
   };
 
   return (

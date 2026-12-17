@@ -90,12 +90,12 @@ function Body({ clientId, task }: { clientId: string; task: AdminTask }) {
   useEffect(() => {
     if (seen.ready && since === undefined) setSince(seen.newSince(task));
   }, [seen.ready, since, task, seen]);
-  const sig = activityMeta(task).sig;
+  const lastTs = activityMeta(task).lastTs;
   useEffect(() => {
     if (seen.ready && since !== undefined) seen.markOpened(task);
     // Re-mark whenever the task's activity changes while it is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seen.ready, since, sig]);
+  }, [seen.ready, since, lastTs]);
 
   // Quick taps (assign A then B, tick two steps) each send the whole list: show the
   // change straight away so the next tap builds on it, and only take the server's

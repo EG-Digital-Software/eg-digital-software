@@ -212,7 +212,7 @@ export interface PageMeta {
   totalPages: number;
 }
 
-export type CustomerStatusFilter = 'ACTIVE' | 'ACTIVE_TRIAL' | 'DORMANT' | 'SUSPENDED' | 'ARCHIVED';
+export type CustomerStatusFilter = 'ALL' | 'ACTIVE' | 'ACTIVE_TRIAL' | 'DORMANT' | 'SUSPENDED' | 'ARCHIVED';
 
 export interface CustomerListParams {
   page?: number;
