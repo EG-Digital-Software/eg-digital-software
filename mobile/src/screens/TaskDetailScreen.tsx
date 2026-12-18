@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Pressable, TextInput, Alert, ActivityIndicator } from 'react-native';
+import { View, Pressable, TextInput, Alert, ActivityIndicator, ScrollView } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,14 +17,17 @@ import { errorMessage } from '../api/client';
 import { Avatar, Bird, Btn, Card, ErrorBox, Eyebrow, KV, Loading, Muted, Pill, Screen, T, useRevealFocused } from '../ui';
 import { colors, fonts } from '../theme';
 import type { Task } from '../api/types';
+import { ClientAccessPoint, ClientApprovals } from './taskPanels';
 
 const PRIORITY: Record<string, string> = { URGENT: 'Urgent', IMPORTANT: 'Important', MEDIUM: 'Medium', LOW: 'Low' };
+
+type TabKey = 'details' | 'files' | 'approvals' | 'access';
 
 export default function TaskDetailScreen() {
   const route = useRoute<any>();
   const taskId: string = route.params?.taskId;
   const q = useTask(taskId, { poll: false });
-  const [tab, setTab] = useState<'details' | 'files'>('details');
+  const [tab, setTab] = useState<TabKey>('details');
   useSeenVersion();
 
   const task = q.data;
@@ -43,7 +46,7 @@ export default function TaskDetailScreen() {
   );
 }
 
-function Body({ task, tab, setTab }: { task: Task; tab: 'details' | 'files'; setTab: (t: 'details' | 'files') => void }) {
+function Body({ task, tab, setTab }: { task: Task; tab: TabKey; setTab: (t: TabKey) => void }) {
   const nav = useNavigation<any>();
   const { user } = useAuth();
   const pill = PROGRESS_PILL[task.progress] ?? PROGRESS_PILL.NOT_STARTED!;
@@ -54,6 +57,13 @@ function Body({ task, tab, setTab }: { task: Task; tab: 'details' | 'files'; set
     : last
       ? `Latest from ${last.authorId === user?.id ? 'you' : last.authorName.split(' ')[0]}, ${formatStamp(last.createdAt)}`
       : 'Start the conversation with your team';
+  const pendingApprovals = (task.approvals ?? []).filter((a) => a.status === 'PENDING').length;
+  const tabs: { key: TabKey; label: string }[] = [
+    { key: 'details', label: 'Details' },
+    { key: 'files', label: `Files${task.attachments.length ? ` · ${task.attachments.length}` : ''}` },
+    { key: 'approvals', label: `Approvals${pendingApprovals ? ` · ${pendingApprovals}` : ''}` },
+    { key: 'access', label: 'Access Point' },
+  ];
 
   return (
     <>
@@ -95,22 +105,33 @@ function Body({ task, tab, setTab }: { task: Task; tab: 'details' | 'files'; set
         <Ionicons name="chevron-forward" size={18} color="#fff" />
       </Pressable>
 
-      {/* Android-style tabs */}
-      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line, marginTop: 16 }}>
-        {(['details', 'files'] as const).map((k) => {
-          const on = tab === k;
-          return (
-            <Pressable key={k} onPress={() => setTab(k)} style={{ flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' }}>
-              <T w="s" size={14} color={on ? colors.green : colors.muted}>
-                {k === 'details' ? 'Details' : `Files${task.attachments.length ? ` · ${task.attachments.length}` : ''}`}
-              </T>
-              {on ? <View style={{ position: 'absolute', left: '22%', right: '22%', bottom: -1, height: 3, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: colors.green }} /> : null}
-            </Pressable>
-          );
-        })}
+      {/* Android-style tabs (scroll sideways on narrow phones) */}
+      <View style={{ borderBottomWidth: 1, borderBottomColor: colors.line, marginTop: 16 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+          {tabs.map((t) => {
+            const on = tab === t.key;
+            return (
+              <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ flexGrow: 1, minHeight: 46, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }}>
+                <T w="s" size={14} color={on ? colors.green : colors.muted} numberOfLines={1}>
+                  {t.label}
+                </T>
+                {on ? <View style={{ position: 'absolute', left: 10, right: 10, bottom: 0, height: 3, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: colors.green }} /> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {tab === 'details' ? <Details task={task} /> : <Files task={task} />}
+      {tab === 'files' ? (
+        <Files task={task} />
+      ) : tab === 'approvals' ? (
+        <ClientApprovals task={task} />
+      ) : tab === 'access' ? (
+        // Keyed by task so it locks again on another task; unmounting (another tab) locks it too.
+        <ClientAccessPoint key={task.id} task={task} />
+      ) : (
+        <Details task={task} />
+      )}
     </>
   );
 }

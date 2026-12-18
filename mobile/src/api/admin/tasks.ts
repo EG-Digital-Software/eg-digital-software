@@ -12,6 +12,7 @@ import type {
   TaskPriority,
   TaskProgress,
 } from '../types';
+import type { AccessPointData } from '../types';
 
 /**
  * Admin task board API — `/customers/:clientId/tasks`, the same routes the web
@@ -46,17 +47,8 @@ export interface TaskInput extends TaskTabs {
   assignedTeam?: string | null;
 }
 
-export interface AccessPointLog {
-  id: string;
-  userName: string;
-  action: 'UNLOCKED' | 'ADDED' | 'EDITED' | 'DELETED' | 'PIN_FAILED';
-  detail: string | null;
-  createdAt: string;
-}
-export interface AccessPointData {
-  entries: TaskNote[];
-  log: AccessPointLog[];
-}
+// Access Point types live with the shared types (the client app uses them too).
+export type { AccessPointData, AccessPointLog } from '../types';
 
 export interface Appointment {
   id: string;

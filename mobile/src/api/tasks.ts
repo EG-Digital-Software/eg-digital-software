@@ -3,6 +3,7 @@ import { API_URL } from '../config';
 import { File, FileMode, UploadType } from 'expo-file-system';
 import { api, request, getSession } from './client';
 import type {
+  AccessPointData,
   AssignableUser,
   Task,
   TaskApproval,
@@ -219,6 +220,9 @@ function multipart(fields: Record<string, string | undefined>, file: PickedFile)
   return form;
 }
 
+/** Header carrying the Access Point unlock key. */
+const accessHeaders = (key: string) => ({ 'X-Access-Point-Key': key });
+
 /**
  * The task API bound to one board. Same paths the web app uses:
  *  - admin:    /customers/:clientId/tasks
@@ -260,6 +264,19 @@ export function taskApi(base: string) {
 
     decideApproval: (taskId: string, approvalId: string, body: { status: 'APPROVED' | 'REJECTED'; feedback?: string | null }) =>
       api.patch<TaskApproval>(`${base}/tasks/${taskId}/approvals/${approvalId}`, body),
+
+    // Access Point — the signed-in user's PIN opens it and returns a short-lived
+    // key that every read and change must carry (X-Access-Point-Key).
+    unlockAccessPoint: (taskId: string, pin: string) =>
+      api.post<AccessPointData & { key: string }>(`${base}/tasks/${taskId}/access-point/unlock`, { pin }),
+    getAccessPoint: (taskId: string, key: string) =>
+      request<AccessPointData>(`${base}/tasks/${taskId}/access-point`, { headers: accessHeaders(key) }),
+    addAccessEntry: (taskId: string, key: string, body: string) =>
+      request<TaskNote>(`${base}/tasks/${taskId}/notes`, { method: 'POST', body: { body, kind: 'ACCESS_POINT' }, headers: accessHeaders(key) }),
+    editAccessEntry: (taskId: string, key: string, noteId: string, body: string) =>
+      request<TaskNote>(`${base}/tasks/${taskId}/notes/${noteId}`, { method: 'PATCH', body: { body }, headers: accessHeaders(key) }),
+    deleteAccessEntry: (taskId: string, key: string, noteId: string) =>
+      request<{ id: string }>(`${base}/tasks/${taskId}/notes/${noteId}`, { method: 'DELETE', headers: accessHeaders(key) }),
   };
 }
 

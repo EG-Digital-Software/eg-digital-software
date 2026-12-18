@@ -89,6 +89,20 @@ export interface TaskNote {
   createdAt: string;
 }
 
+/** One line of a task's Access Point record (who opened or changed it). */
+export interface AccessPointLog {
+  id: string;
+  userName: string;
+  action: 'UNLOCKED' | 'ADDED' | 'EDITED' | 'DELETED' | 'PIN_FAILED';
+  detail: string | null;
+  createdAt: string;
+}
+/** A task's Access Point: the login entries and their activity record. */
+export interface AccessPointData {
+  entries: TaskNote[];
+  log: AccessPointLog[];
+}
+
 export type TaskApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface TaskApproval {
