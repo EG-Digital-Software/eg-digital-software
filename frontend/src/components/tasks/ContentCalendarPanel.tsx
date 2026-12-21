@@ -41,8 +41,9 @@ const STATUS: Record<ContentPostStatus, { label: string; bg: string; fg: string 
   PUBLISHING: { label: 'Publishing…', bg: '#E6EDFD', fg: '#1E40AF' },
   PUBLISHED: { label: 'Published', bg: '#E3F3EA', fg: '#17663F' },
   FAILED: { label: 'Failed', bg: '#FDE7E5', fg: '#A8261B' },
+  POSTED: { label: 'Posted', bg: '#DDF0F3', fg: '#0E5C66' },
 };
-const SUMMARY_ORDER: ContentPostStatus[] = ['PUBLISHED', 'SCHEDULED', 'APPROVED', 'AWAITING_APPROVAL', 'DRAFT', 'FAILED'];
+const SUMMARY_ORDER: ContentPostStatus[] = ['PUBLISHED', 'POSTED', 'SCHEDULED', 'APPROVED', 'AWAITING_APPROVAL', 'DRAFT', 'FAILED'];
 const PLATFORM: Record<string, { short: string; name: string; color: string }> = {
   fb: { short: 'FB', name: 'Facebook', color: '#1F3B73' },
   ig: { short: 'IG', name: 'Instagram', color: '#8A2C5A' },
@@ -357,6 +358,8 @@ function CalendarView({
   const today = isoToZoned(new Date().toISOString(), tz).date;
   const [month, setMonth] = useState(() => today.slice(0, 7)); // YYYY-MM
   const [y, m] = month.split('-').map(Number);
+  // The day popup: that day's posts, and (for the team) adding posts to it.
+  const [day, setDay] = useState<{ date: string; add: boolean } | null>(null);
 
   const auto = useMutation({
     mutationFn: (on: boolean) => api.setContentAutoPublish(taskId, on),
@@ -400,7 +403,8 @@ function CalendarView({
   const ttIssue = data.tiktok?.status === 'EXPIRED';
   const extraIssues = [data.linkedin?.status === 'EXPIRED' ? 'LinkedIn' : null, data.youtube?.status === 'EXPIRED' ? 'YouTube' : null].filter((x): x is string => !!x);
   const now = useNow();
-  const overdue = !data.autoPublish ? data.posts.filter((p) => p.status === 'SCHEDULED' && p.scheduledAt && Date.parse(p.scheduledAt) < now) : [];
+  // Auto-publish only sends a post within 30 minutes of its time — older ones wait for Publish now.
+  const overdue = data.posts.filter((p) => p.status === 'SCHEDULED' && p.scheduledAt && Date.parse(p.scheduledAt) < now - (data.autoPublish ? 30 * 60_000 : 0));
   const waiting = data.posts.filter((p) => p.status === 'AWAITING_APPROVAL');
   const shift = (n: number) => {
     const d = new Date(Date.UTC(y, m - 1 + n, 1));
@@ -445,7 +449,9 @@ function CalendarView({
       )}
       {overdue.length > 0 && (
         <div className="rounded-xl border border-[#F3D9A4] bg-[#FDF0D9] px-4 py-3 text-sm text-[#8A4B00]">
-          Auto-publish is off — {overdue.length === 1 ? '1 scheduled post is' : `${overdue.length} scheduled posts are`} past their time and waiting. Turn auto-publish on or use Publish now.
+          {data.autoPublish
+            ? `${overdue.length === 1 ? '1 scheduled post is' : `${overdue.length} scheduled posts are`} past their time and will not go out on their own (only upcoming posts auto-publish). Open it and use Publish now, or pick a new time.`
+            : `Auto-publish is off — ${overdue.length === 1 ? '1 scheduled post is' : `${overdue.length} scheduled posts are`} past their time and waiting. Use Publish now, or pick a new time — turning auto-publish on only sends upcoming posts.`}
         </div>
       )}
       {data.canApprove && waiting.length > 0 && (
@@ -515,11 +521,16 @@ function CalendarView({
               {week.map((day) => {
                 const posts = byDay[day.date] ?? [];
                 const isToday = day.date === today;
-                const canAdd = data.canEdit && day.date >= today;
+                const canAdd = data.canEdit;
                 return (
                   <div
                     key={day.date}
-                    className={cn('group flex min-h-[168px] flex-col gap-2 border-b border-r border-[#EEF0F3] p-2.5', day.inMonth ? 'bg-white' : 'bg-[#FAFAFB]')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${day.date}: ${posts.length ? `${posts.length} post${posts.length === 1 ? '' : 's'}` : 'no posts'}`}
+                    onClick={() => setDay({ date: day.date, add: false })}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setDay({ date: day.date, add: false }); } }}
+                    className={cn('group flex min-h-[168px] cursor-pointer flex-col gap-2 border-b border-r border-[#EEF0F3] p-2.5 outline-none hover:bg-[#F8FAFC] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F1F33]/30', day.inMonth ? 'bg-white' : 'bg-[#FAFAFB]')}
                   >
                     <div className="flex items-center justify-between">
                       <span
@@ -532,14 +543,14 @@ function CalendarView({
                         <button
                           type="button"
                           aria-label={`Add post on ${day.date}`}
-                          onClick={() => onOpen(null, day.date)}
+                          onClick={(e) => { e.stopPropagation(); setDay({ date: day.date, add: true }); }}
                           className="grid h-6 w-6 place-items-center rounded-md text-[#5A6372] opacity-0 hover:bg-[#F6F7F9] focus:opacity-100 group-hover:opacity-100"
                         >
                           <Plus className="h-4 w-4" />
                         </button>
                       )}
                     </div>
-                    {posts.map((p) => <PostChip key={p.id} post={p} full onClick={() => onOpen(p.id)} />)}
+                    {posts.map((p) => <PostChip key={p.id} post={p} full onClick={() => setDay({ date: day.date, add: false })} />)}
                   </div>
                 );
               })}
@@ -549,8 +560,250 @@ function CalendarView({
       </div>
 
       <p className="text-[13px] text-[#5A6372]">
-        Only posts with client approval are published. Times are in each post’s time zone (default {tzLabel(tz)}). Click any post to {data.canEdit ? 'edit its caption, platforms and schedule' : 'see it'}.
+        Only posts with client approval are published. Times are in each post’s time zone (default {tzLabel(tz)}). Click any date to see that day’s posts{data.canEdit ? ' or add posts to it — past dates too, to log posts that already went out' : ''}.
       </p>
+
+      {day && (
+        <DayDialog
+          key={`${day.date}-${day.add}`}
+          date={day.date}
+          startAdding={day.add}
+          posts={byDay[day.date] ?? []}
+          data={data}
+          api={api}
+          taskId={taskId}
+          refresh={refresh}
+          onClose={() => setDay(null)}
+          onOpenPost={(id) => { setDay(null); onOpen(id); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ─── Day popup ────────────────────────────────────────────
+
+/** Platforms a post can be logged on or published to (Google Business Profile is not connectable yet). */
+const DAY_PLATFORMS = ['fb', 'ig', 'tt', 'li', 'yt'] as const;
+
+type DayMedia = { id: string; url: string; name: string; type: string | null; w: number | null; h: number | null };
+interface DayForm {
+  title: string;
+  caption: string;
+  platforms: string[];
+  time: string;
+  media: DayMedia | null;
+}
+
+/**
+ * Click on a date: everyone sees that day's posts; the admin and team can also
+ * add posts to it — several in a row. A future time goes to the client with
+ * Send for approval (once approved it is scheduled and published on its own);
+ * a time that has passed cannot be scheduled, so Save logs it as already posted.
+ */
+function DayDialog({
+  date,
+  startAdding,
+  posts,
+  data,
+  api,
+  taskId,
+  refresh,
+  onClose,
+  onOpenPost,
+}: {
+  date: string;
+  startAdding: boolean;
+  posts: ContentPost[];
+  data: ContentCalendar;
+  api: TaskApi;
+  taskId: string;
+  refresh: () => void;
+  onClose: () => void;
+  onOpenPost: (id: string) => void;
+}) {
+  const tz = DEFAULT_TZ;
+  const now = useNow();
+  const today = isoToZoned(new Date(now).toISOString(), tz).date;
+  const blank = (): DayForm => ({ title: '', caption: '', platforms: ['fb', 'ig'], time: date < today ? '12:00' : '18:00', media: null });
+  const [adding, setAdding] = useState(data.canEdit && (startAdding || posts.length === 0));
+  const [form, setForm] = useState<DayForm>(blank);
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState<null | 'save' | 'approval'>(null);
+  const set = (patch: Partial<DayForm>) => setForm((f) => ({ ...f, ...patch }));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !picking) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, picking]);
+
+  const iso = form.time ? zonedToIso(date, form.time, tz) : null;
+  const past = !!iso && Date.parse(iso) <= now;
+  const title = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const sorted = [...posts].sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
+
+  async function pickMedia(att: ContentCalendar['attachments'][number]) {
+    setPicking(false);
+    const dims = await measure(mediaUrl(att.url) ?? att.url, att.contentType);
+    set({ media: { id: att.id, url: att.url, name: att.fileName, type: att.contentType, w: dims?.w ?? null, h: dims?.h ?? null } });
+  }
+
+  async function submit(kind: 'save' | 'approval') {
+    if (!form.time) return toast.error('Pick the time');
+    if (!form.platforms.length) return toast.error(past ? 'Choose the platforms it was posted on' : 'Choose at least one platform');
+    if (!form.media && !form.caption.trim()) return toast.error('Add the post (image/video) or a caption');
+    if (kind === 'approval' && past) return toast.error('This time has passed — it cannot be scheduled. Use Save to log it as posted.');
+    const name = form.title.trim() || form.caption.trim().split('\n')[0].slice(0, 60).trim() || form.media?.name.replace(/\.[^.]+$/, '').slice(0, 60) || `Post ${form.time}`;
+    setBusy(kind);
+    let id: string | null = null;
+    try {
+      const r = await api.createContentPost(taskId, {
+        title: name,
+        caption: form.caption,
+        platforms: form.platforms,
+        scheduledAt: iso,
+        timeZone: tz,
+        ...(form.media ? { attachmentId: form.media.id, mediaWidth: form.media.w, mediaHeight: form.media.h } : {}),
+      });
+      id = r.id;
+      if (kind === 'approval') await api.contentPostAction(taskId, id, 'request-approval');
+      else if (past) await api.contentPostAction(taskId, id, 'mark-posted');
+      toast.success(kind === 'approval' ? 'Sent to the client for approval' : past ? 'Saved — logged as posted' : 'Saved as a draft');
+      setForm(blank());
+    } catch (e) {
+      toast.error(id ? `The post was added as a draft, but: ${apiErrorMessage(e)}` : apiErrorMessage(e));
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={`Posts on ${title}`} onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-white text-[#161B26] shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 border-b border-[#E4E7EC] px-5 py-4">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold">{title}</h3>
+            <p className="text-[13px] text-[#5A6372]">
+              {posts.length ? `${posts.length} post${posts.length === 1 ? '' : 's'} on this day` : 'No posts on this day yet'}
+              {date < today ? ' · past date' : date === today ? ' · today' : ''}
+            </p>
+          </div>
+          <button type="button" aria-label="Close" onClick={onClose} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg hover:bg-[#F6F7F9]"><X className="h-5 w-5" /></button>
+        </div>
+
+        <div className="flex flex-col gap-4 overflow-y-auto p-5">
+          {sorted.length > 0 && (
+            <ul className="flex flex-col gap-2.5">
+              {sorted.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => onOpenPost(p.id)} className="flex w-full gap-3 rounded-xl border border-[#E4E7EC] bg-white p-2.5 text-left hover:border-[#98A2B3]">
+                    {p.media?.type?.startsWith('video/') ? (
+                      <video src={mediaUrl(p.media.url)} muted preload="metadata" className="h-20 w-16 shrink-0 rounded-lg bg-[#E8EDF4] object-cover" />
+                    ) : (
+                      <Thumb post={p} className="h-20 w-16 shrink-0 rounded-lg" />
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{p.scheduledAt ? fmtTime(p.scheduledAt, p.timeZone) : 'No time'}</span>
+                        <Pill status={p.status} />
+                      </span>
+                      <span className="truncate text-[13px] font-medium">{p.title}</span>
+                      {p.caption && <span className="line-clamp-2 whitespace-pre-line text-xs text-[#5A6372]">{p.caption}</span>}
+                      <span className="flex flex-wrap gap-1">{p.platforms.map((k) => <PlatformBadge key={k} k={k} />)}</span>
+                    </span>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[#98A2B3]" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {sorted.length === 0 && !data.canEdit && <p className="py-8 text-center text-sm text-[#5A6372]">Nothing is planned or posted on this day.</p>}
+
+          {data.canEdit && !adding && (
+            <Btn className="self-start" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />Add post</Btn>
+          )}
+
+          {data.canEdit && adding && (
+            <div className="flex flex-col gap-4 rounded-2xl border border-[#E4E7EC] bg-[#F9FAFB] p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="text-sm font-semibold">{sorted.length ? 'Add another post' : 'Add a post'}</h4>
+                {sorted.length > 0 && <button type="button" onClick={() => { setAdding(false); setForm(blank()); }} className="text-[13px] text-[#5A6372] hover:underline">Cancel</button>}
+              </div>
+
+              <div className="flex flex-wrap gap-4">
+                <div className="flex flex-none flex-col gap-2">
+                  <button type="button" onClick={() => setPicking(true)} disabled={!!busy} className="grid h-[150px] w-[120px] place-items-center overflow-hidden rounded-xl border border-dashed border-[#98A2B3] bg-white text-[#5A6372] hover:border-[#0F1F33] disabled:opacity-50">
+                    {form.media ? (
+                      form.media.type?.startsWith('video/') ? <video src={mediaUrl(form.media.url)} muted preload="metadata" className="h-full w-full object-cover" /> : <img src={mediaUrl(form.media.url)} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex flex-col items-center gap-1.5 px-2 text-center text-xs font-medium"><Upload className="h-5 w-5" />Post image / video</span>
+                    )}
+                  </button>
+                  {form.media && <button type="button" onClick={() => set({ media: null })} className="text-xs text-[#A8261B] hover:underline">Remove</button>}
+                </div>
+                <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-3">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[13px] font-semibold">Caption</span>
+                    <textarea value={form.caption} onChange={(e) => set({ caption: e.target.value })} rows={4} maxLength={5000} className={cn(inputCls, 'resize-y py-2.5 leading-relaxed')} />
+                  </label>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[13px] font-semibold">Title <span className="font-normal text-[#5A6372]">(optional — for the calendar)</span></span>
+                    <input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={120} placeholder="Taken from the caption if empty" className={cn(inputCls, 'h-10')} />
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-semibold">{past ? 'Posted on' : 'Post on'}</span>
+                <div className="flex flex-wrap gap-2">
+                  {DAY_PLATFORMS.map((k) => {
+                    const on = form.platforms.includes(k);
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => set({ platforms: on ? form.platforms.filter((x) => x !== k) : [...form.platforms, k] })}
+                        className="inline-flex h-10 items-center gap-2 rounded-[10px] border bg-white px-3 text-[13px] font-medium"
+                        style={{ borderColor: on ? NAVY : '#D0D5DD', boxShadow: on ? `inset 0 0 0 1px ${NAVY}` : undefined }}
+                      >
+                        <PlatformBadge k={k} />{PLATFORM[k].name}{on && <span aria-hidden="true">✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[13px] font-semibold">{past ? 'Posted at' : 'Time'}</span>
+                  <input type="time" value={form.time} onChange={(e) => set({ time: e.target.value })} className={cn(inputCls, 'h-10 w-[140px] px-2.5')} />
+                </label>
+                <span className="pb-2.5 text-xs text-[#5A6372]">{tzLabel(tz)}</span>
+              </div>
+
+              <p className={cn('rounded-lg px-3 py-2 text-xs', past ? 'bg-[#DDF0F3] text-[#0E5C66]' : 'bg-[#E6EDFD] text-[#1E40AF]')}>
+                {past
+                  ? 'This time has passed, so it cannot be scheduled. Save logs it on the calendar as already posted — nothing is published from here.'
+                  : 'Send for approval goes to the client; once approved it is scheduled and published at this time on its own. Save keeps it as a draft.'}
+              </p>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <Btn onClick={() => void submit('save')} busy={busy === 'save'} disabled={!!busy}>Save</Btn>
+                <Btn primary onClick={() => void submit('approval')} busy={busy === 'approval'} disabled={!!busy || past}>Send for approval</Btn>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {picking && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <DesignPicker api={api} taskId={taskId} attachments={data.attachments} currentUrl={form.media?.url ?? null} onPick={(a) => void pickMedia(a)} onClose={() => setPicking(false)} refresh={refresh} />
+        </div>
+      )}
     </div>
   );
 }
@@ -716,7 +969,7 @@ function PostView({
     return post.id;
   }
 
-  const action = (label: string, a: 'request-approval' | 'schedule' | 'unschedule' | 'publish', success: string) =>
+  const action = (label: string, a: 'request-approval' | 'schedule' | 'unschedule' | 'publish' | 'mark-posted', success: string) =>
     run(label, async () => {
       const id = dirty || !post ? await save(true) : post.id;
       await api.contentPostAction(taskId, id, a);
@@ -735,6 +988,8 @@ function PostView({
   const failing = checks.filter((c) => !c.ok);
   const canSchedule = !!post && ['APPROVED', 'FAILED'].includes(status);
   const canPublish = !!post && ['APPROVED', 'SCHEDULED', 'FAILED'].includes(status);
+  // A post whose time has passed can be logged as already posted by hand (no publishing).
+  const canLog = ['DRAFT', 'CHANGES_REQUESTED', 'APPROVED', 'FAILED'].includes(status) && !!scheduledIso && Date.parse(scheduledIso) <= now;
 
   return (
     <div className="flex flex-col gap-6">
@@ -754,6 +1009,9 @@ function PostView({
             {!locked && <Btn onClick={() => run('save', () => save()).catch(() => undefined)} busy={busy === 'save'} disabled={!!busy || (!dirty && !!post)}>{post ? 'Save' : 'Save draft'}</Btn>}
             {(status === 'DRAFT' || status === 'CHANGES_REQUESTED') && (
               <Btn primary onClick={() => action('approval', 'request-approval', 'Sent to the client for approval')} busy={busy === 'approval'} disabled={!!busy}>Send for approval</Btn>
+            )}
+            {canLog && (
+              <Btn onClick={() => action('posted', 'mark-posted', 'Logged as posted')} busy={busy === 'posted'} disabled={!!busy}>Log as posted</Btn>
             )}
             {canPublish && (
               <Btn onClick={() => { if (window.confirm(`Publish “${form.title}” now to ${form.platforms.map((k) => PLATFORM[k]?.name ?? k).join(' and ')}? This posts on the client's real accounts.`)) void action('publish', 'publish', 'Publishing started'); }} busy={busy === 'publish'} disabled={!!busy || failing.length > 0}>
@@ -793,6 +1051,11 @@ function PostView({
           {data.tiktok?.status === 'EXPIRED' && <button type="button" className="font-semibold underline" onClick={onAccounts}>Reconnect TikTok</button>}
           {data.linkedin?.status === 'EXPIRED' && <button type="button" className="font-semibold underline" onClick={onAccounts}>Reconnect LinkedIn</button>}
           {data.youtube?.status === 'EXPIRED' && <button type="button" className="font-semibold underline" onClick={onAccounts}>Reconnect YouTube</button>}
+        </div>
+      )}
+      {post?.status === 'POSTED' && (
+        <div className="rounded-xl border border-[#B9DDE3] bg-[#DDF0F3] px-4 py-3 text-sm text-[#0E5C66]">
+          Posted outside the portal{post.publishedAt ? ` on ${fmtDateTime(post.publishedAt, post.timeZone)}` : ''}{post.platforms.length ? ` to ${post.platforms.map((k) => PLATFORM[k]?.name ?? k).join(', ')}` : ''}. This is a record only — nothing is published from here.
         </div>
       )}
       {post?.status === 'PUBLISHED' && (
@@ -865,7 +1128,7 @@ function PostView({
             </div>
           </Card>
 
-          {post && (
+          {post && status !== 'POSTED' && (
             <Card>
               <h3 className="mb-3.5 text-base font-semibold">Pre-publish checks</h3>
               <ul className="grid gap-2.5 sm:grid-cols-2">
@@ -958,9 +1221,10 @@ function PostView({
               </select>
             </label>
             {scheduledIso && (
-              <p className={cn('text-xs', Date.parse(scheduledIso) < now && status !== 'PUBLISHED' ? 'font-semibold text-[#A8261B]' : 'text-[#5A6372]')}>
-                {Date.parse(scheduledIso) < now && status !== 'PUBLISHED' ? 'This time has passed — pick a future time to schedule. ' : ''}
-                {status === 'SCHEDULED' ? (data.autoPublish ? 'Publishes on its own at ' : 'Auto-publish is off — due ') : 'Planned for '}
+              <p className={cn('text-xs', Date.parse(scheduledIso) < now && status !== 'PUBLISHED' && status !== 'POSTED' ? 'font-semibold text-[#A8261B]' : 'text-[#5A6372]')}>
+                {Date.parse(scheduledIso) < now && status !== 'PUBLISHED' && status !== 'POSTED' ? 'This time has passed — pick a future time to schedule, or Log as posted if it already went out. ' : ''}
+                {status === 'POSTED' ? 'Posted ' : ''}
+                {status === 'POSTED' ? '' : status === 'SCHEDULED' ? (data.autoPublish ? 'Publishes on its own at ' : 'Auto-publish is off — due ') : 'Planned for '}
                 {fmtDateTime(scheduledIso, form.timeZone)} ({tzShort(form.timeZone, Date.parse(scheduledIso))}).
               </p>
             )}

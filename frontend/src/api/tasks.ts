@@ -43,7 +43,7 @@ export type ReportKind = 'seo' | 'local' | 'azure';
 
 // ─── Content Calendar ─────────────────────────────────────
 
-export type ContentPostStatus = 'DRAFT' | 'AWAITING_APPROVAL' | 'CHANGES_REQUESTED' | 'APPROVED' | 'SCHEDULED' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED';
+export type ContentPostStatus = 'DRAFT' | 'AWAITING_APPROVAL' | 'CHANGES_REQUESTED' | 'APPROVED' | 'SCHEDULED' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED' | 'POSTED';
 
 export interface ContentPost {
   id: string;
@@ -383,7 +383,7 @@ export function taskApi(base: string) {
     updateContentPost: (taskId: string, postId: string, body: ContentPostInput) =>
       unwrap<{ ok: true }>(api.patch(`${base}/tasks/${taskId}/content/posts/${postId}`, body)),
     deleteContentPost: (taskId: string, postId: string) => unwrap<{ ok: true }>(api.delete(`${base}/tasks/${taskId}/content/posts/${postId}`)),
-    contentPostAction: (taskId: string, postId: string, action: 'request-approval' | 'schedule' | 'unschedule' | 'publish') =>
+    contentPostAction: (taskId: string, postId: string, action: 'request-approval' | 'schedule' | 'unschedule' | 'publish' | 'mark-posted') =>
       unwrap<{ ok: true }>(api.post(`${base}/tasks/${taskId}/content/posts/${postId}/${action}`, {})),
     decideContentPost: (taskId: string, postId: string, approve: boolean, note?: string) =>
       unwrap<{ ok: true }>(api.post(`${base}/tasks/${taskId}/content/posts/${postId}/decision`, { approve, note })),

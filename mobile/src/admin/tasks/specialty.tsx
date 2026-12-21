@@ -58,6 +58,7 @@ const POST_STATUS: Record<string, { kind: PillKind; label: string }> = {
   PUBLISHING: { kind: 'on', label: 'Publishing' },
   PUBLISHED: { kind: 'ok', label: 'Published' },
   FAILED: { kind: 'red', label: 'Failed' },
+  POSTED: { kind: 'ok', label: 'Posted' },
 };
 const PLATFORM_NAME: Record<string, string> = { fb: 'Facebook', ig: 'Instagram' };
 

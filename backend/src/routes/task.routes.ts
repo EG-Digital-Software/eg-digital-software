@@ -118,6 +118,7 @@ export function buildTaskRouter(readOnly = false): Router {
   router.post('/tasks/:taskId/content/posts/:postId/schedule', content.board.schedule);
   router.post('/tasks/:taskId/content/posts/:postId/unschedule', content.board.unschedule);
   router.post('/tasks/:taskId/content/posts/:postId/publish', content.board.publishNow);
+router.post('/tasks/:taskId/content/posts/:postId/mark-posted', content.board.markPosted);
   router.get('/tasks/:taskId/reports/:kind', report.board.get);
   router.put('/tasks/:taskId/reports/:kind', report.board.save);
   router.post('/tasks/:taskId/attachments', upload.single('file'), ctrl.addAttachment);

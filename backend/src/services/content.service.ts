@@ -27,6 +27,9 @@ import type { Actor } from './social/social.service.js';
  *   DRAFT → AWAITING_APPROVAL → APPROVED → SCHEDULED → PUBLISHING → PUBLISHED
  *                    ↘ CHANGES_REQUESTED (back to the team)     ↘ FAILED (retry)
  * Changing the design or caption of an approved post sends it back to DRAFT.
+ * Approving a post that has a future time and passes every check schedules it
+ * straight away. A post that already went out by hand on a past date can be
+ * logged as POSTED (a record only — never published from here).
  */
 
 export const PLATFORMS = ['fb', 'ig', 'tt', 'li', 'yt'] as const;
@@ -701,6 +704,15 @@ export async function updatePost(customerId: string, taskId: string, postId: str
     items.push({ label: 'Schedule changed', meta: stamp(actor), kind: 'plan' });
   }
   if (post.status === 'SCHEDULED' && !contentChanged && c.platforms !== undefined && !c.platforms.length) throw ApiError.badRequest('A scheduled post needs at least one platform');
+  // A post logged as already posted keeps its record; its date stays in the past.
+  if (post.status === 'POSTED') {
+    if (c.scheduledAt === null) throw ApiError.badRequest('A posted entry needs the date and time it was posted');
+    if (c.scheduledAt) {
+      if (c.scheduledAt.getTime() > Date.now()) throw ApiError.badRequest('A posted entry must have a date and time in the past');
+      data.publishedAt = c.scheduledAt;
+    }
+    if (c.platforms !== undefined && !c.platforms.length) throw ApiError.badRequest('Choose the platforms it was posted on');
+  }
 
   let activity: Prisma.JsonValue = post.activity;
   for (const it of items) activity = withActivity({ activity }, it) as Prisma.JsonValue;
@@ -724,6 +736,38 @@ export async function setAutoPublish(customerId: string, taskId: string, actor: 
   await ensureCalendarTask(customerId, taskId);
   await prisma.task.update({ where: { id: taskId }, data: { contentAutoPublish: !!on } });
   return { autoPublish: !!on };
+}
+
+/**
+ * Log a post that already went out on a past date (posted by hand, outside the
+ * portal). It is only a record on the calendar — nothing is scheduled or
+ * published. Team/admin only.
+ */
+export async function markPosted(customerId: string, taskId: string, postId: string, actor: Actor) {
+  requireStaff(actor);
+  await ensureCalendarTask(customerId, taskId);
+  const post = await findPost(customerId, taskId, postId);
+  if (!['DRAFT', 'CHANGES_REQUESTED', 'APPROVED', 'FAILED'].includes(post.status)) {
+    throw ApiError.badRequest(post.status === 'POSTED' ? 'This post is already logged as posted' : 'Only a draft, approved or failed post can be logged as posted');
+  }
+  if (!post.scheduledAt) throw ApiError.badRequest('Pick the date and time it was posted');
+  if (post.scheduledAt.getTime() > Date.now()) throw ApiError.badRequest('That time is in the future — use Send for approval to schedule it instead');
+  if (!post.platforms.length) throw ApiError.badRequest('Choose the platforms it was posted on');
+  if (!post.mediaUrl && !post.caption.trim()) throw ApiError.badRequest('Add the post (image/video) or a caption');
+  await prisma.contentPost.update({
+    where: { id: post.id },
+    data: {
+      status: 'POSTED',
+      publishedAt: post.scheduledAt,
+      lastError: null,
+      activity: withActivity(post, {
+        label: `Logged as posted on ${post.platforms.map((p) => PLATFORM_NAME[p as Platform] ?? p).join(' and ')} (posted outside the portal)`,
+        meta: stamp(actor),
+        kind: 'good',
+      }),
+    },
+  });
+  return { ok: true };
 }
 
 // ─── Approval ──────────────────────────────────────────────
@@ -762,14 +806,30 @@ export async function decide(customerId: string, taskId: string, postId: string,
   if (post.status !== 'AWAITING_APPROVAL') throw ApiError.badRequest('This post is not waiting for approval');
   const text = typeof note === 'string' ? note.trim().slice(0, 1000) : '';
   const onBehalf = actor.type === 'SUPER_ADMIN' ? ' (admin, for the client)' : '';
+  // An approved post with a future date and every pre-publish check passing is
+  // scheduled straight away, so it goes out at its time without another click.
+  let autoSchedule = false;
+  if (approve && post.scheduledAt && post.scheduledAt.getTime() > Date.now()) {
+    const approved = { ...post, status: 'APPROVED', approvedAt: new Date(), approvedByName: `${actor.name}${onBehalf}` };
+    autoSchedule = failedChecks(approved, platformState(await loadConnections(customerId))).length === 0;
+  }
+  let approvedActivity = withActivity(post, { label: text ? `Approved — “${text}”` : 'Approved', meta: stamp(`${actor.name}${onBehalf}`), kind: 'good' });
+  if (autoSchedule) {
+    approvedActivity = withActivity({ activity: approvedActivity as Prisma.JsonValue }, {
+      label: `Scheduled automatically for ${post.platforms.map((p) => PLATFORM_NAME[p as Platform] ?? p).join(' and ')}`,
+      meta: stamp('After approval'),
+      kind: 'plan',
+    });
+  }
   await prisma.contentPost.update({
     where: { id: post.id },
     data: approve
       ? {
-          status: 'APPROVED',
+          status: autoSchedule ? 'SCHEDULED' : 'APPROVED',
           approvedAt: new Date(),
           approvedByName: `${actor.name}${onBehalf}`,
-          activity: withActivity(post, { label: text ? `Approved — “${text}”` : 'Approved', meta: stamp(`${actor.name}${onBehalf}`), kind: 'good' }),
+          lastError: null,
+          activity: approvedActivity,
         }
       : {
           status: 'CHANGES_REQUESTED',
@@ -964,11 +1024,68 @@ async function runPublish(postId: string, trigger: string) {
 }
 
 /**
- * Scheduler (every minute): publish scheduled posts whose time has come on tasks
- * with auto-publish on. Posts left PUBLISHING by a restart are marked failed so
+ * How late a scheduled post may still go out on its own (covers a restart or a
+ * deploy). Anything older is never auto-published — it waits for Publish now.
+ */
+const AUTO_PUBLISH_GRACE_MS = 30 * 60_000;
+
+/** True when the team unscheduled the post (or removed its time) after it was last approved. */
+function unscheduledSinceApproval(activity: Prisma.JsonValue) {
+  const list = Array.isArray(activity) ? (activity as unknown as ActivityItem[]) : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const label = list[i]?.label ?? '';
+    if (label === 'Unscheduled' || label === 'Schedule removed') return true;
+    if (label.startsWith('Approved')) return false;
+  }
+  return false;
+}
+
+/**
+ * Approved posts with an upcoming time are scheduled as soon as they can be —
+ * e.g. once the customer's accounts are connected and every pre-publish check
+ * passes. Past-dated posts are never touched, nor posts the team unscheduled.
+ */
+async function scheduleApprovedUpcoming() {
+  const rows = await prisma.contentPost.findMany({
+    where: { status: 'APPROVED', approvedAt: { not: null }, scheduledAt: { gt: new Date(Date.now() + 60_000) }, task: { showContentCalendar: true } },
+    orderBy: { scheduledAt: 'asc' },
+    take: 50,
+  });
+  const states = new Map<string, ReturnType<typeof platformState>>();
+  let scheduled = 0;
+  for (const post of rows) {
+    if (!post.platforms.length || unscheduledSinceApproval(post.activity)) continue;
+    let st = states.get(post.customerId);
+    if (!st) {
+      st = platformState(await loadConnections(post.customerId));
+      states.set(post.customerId, st);
+    }
+    if (failedChecks(post, st).length) continue;
+    const r = await prisma.contentPost.updateMany({
+      where: { id: post.id, status: 'APPROVED', updatedAt: post.updatedAt },
+      data: {
+        status: 'SCHEDULED',
+        lastError: null,
+        activity: withActivity(post, { label: `Scheduled automatically for ${post.platforms.map((p) => PLATFORM_NAME[p as Platform] ?? p).join(' and ')}`, meta: stamp('Auto-schedule'), kind: 'plan' }),
+      },
+    });
+    scheduled += r.count;
+  }
+  return scheduled;
+}
+
+/**
+ * Scheduler (every minute): schedule approved upcoming posts that are now ready,
+ * then publish scheduled posts whose time has just come on tasks with
+ * auto-publish on — only within the grace window, so a past-dated post never
+ * goes out on its own. Posts left PUBLISHING by a restart are marked failed so
  * they can be retried (only platforms not yet published are tried again).
  */
 export async function runDueContentPosts() {
+  const autoScheduled = await scheduleApprovedUpcoming().catch((err) => {
+    logger.error({ err }, 'Content auto-schedule failed');
+    return 0;
+  });
   const stuckBefore = new Date(Date.now() - 20 * 60_000);
   const stuck = await prisma.contentPost.findMany({ where: { status: 'PUBLISHING', updatedAt: { lt: stuckBefore } }, select: { id: true, activity: true } });
   for (const s of stuck) {
@@ -978,7 +1095,7 @@ export async function runDueContentPosts() {
     });
   }
   const due = await prisma.contentPost.findMany({
-    where: { status: 'SCHEDULED', scheduledAt: { lte: new Date() }, task: { showContentCalendar: true, contentAutoPublish: true } },
+    where: { status: 'SCHEDULED', scheduledAt: { lte: new Date(), gte: new Date(Date.now() - AUTO_PUBLISH_GRACE_MS) }, task: { showContentCalendar: true, contentAutoPublish: true } },
     select: { id: true },
     orderBy: { scheduledAt: 'asc' },
     take: 20,
@@ -987,5 +1104,5 @@ export async function runDueContentPosts() {
     if (!(await claim(d.id, 'SCHEDULED'))) continue;
     await runPublish(d.id, 'auto').catch((err) => logger.error({ err, postId: d.id }, 'Auto-publish failed'));
   }
-  return { published: due.length, recovered: stuck.length };
+  return { scheduled: autoScheduled, published: due.length, recovered: stuck.length };
 }

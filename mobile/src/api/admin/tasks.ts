@@ -104,7 +104,8 @@ export type ContentPostStatus =
   | 'SCHEDULED'
   | 'PUBLISHING'
   | 'PUBLISHED'
-  | 'FAILED';
+  | 'FAILED'
+  | 'POSTED';
 
 export interface ContentPost {
   id: string;

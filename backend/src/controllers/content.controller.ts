@@ -37,6 +37,9 @@ function handlers(resolve: Resolver) {
     unschedule: asyncHandler(async (req: Request, res: Response) =>
       ok(res, await content.unschedule(await resolve(req), t(req), p(req), await actor(req)), 'Post unscheduled')
     ),
+    markPosted: asyncHandler(async (req: Request, res: Response) =>
+      ok(res, await content.markPosted(await resolve(req), t(req), p(req), await actor(req)), 'Logged as posted')
+    ),
     publishNow: asyncHandler(async (req: Request, res: Response) =>
       ok(res, await content.publishNow(await resolve(req), t(req), p(req), await actor(req)), 'Publishing started')
     ),
