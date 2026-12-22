@@ -145,6 +145,7 @@ export function ArchiveTab({
   files,
   isAdmin,
   uploading,
+  uploadProgress,
   onUpload,
   onRename,
   onDelete,
@@ -162,6 +163,8 @@ export function ArchiveTab({
   savingLinks?: boolean;
   isAdmin: boolean;
   uploading: boolean;
+  /** The file going up and how far along it is (0–100). */
+  uploadProgress?: { name: string; pct: number } | null;
   onUpload: (file: File) => void;
   onRename: (id: string, fileName: string) => void;
   onDelete: (id: string) => void;
@@ -207,8 +210,19 @@ export function ArchiveTab({
           />
           <Button type="button" onClick={() => inputRef.current?.click()} disabled={uploading} className="min-h-[44px] shrink-0 px-[18px]">
             {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-            {uploading ? 'Uploading…' : 'Upload'}
+            {uploading ? `Uploading${uploadProgress ? ` ${uploadProgress.pct}%` : '…'}` : 'Upload'}
           </Button>
+          {uploading && uploadProgress && (
+            <div className="flex w-full flex-col gap-1.5" role="progressbar" aria-label={`Uploading ${uploadProgress.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress.pct}>
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span className="truncate">{uploadProgress.name}</span>
+                <span className="shrink-0 font-medium text-foreground">{uploadProgress.pct < 100 ? `${uploadProgress.pct}%` : 'Saving…'}</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${uploadProgress.pct}%` }} />
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -412,12 +412,17 @@ export function taskApi(base: string) {
     // Archive — admin-only media store (kept raw for original-quality download).
     // These routes exist only on the admin board; the client/team UI never calls
     // them (they view archived files through the task payload).
-    addArchive: (taskId: string, file: File) => {
+    // Large files (videos, website ZIPs) go straight to storage like attachments,
+    // so they never hit the API's request size/time limits.
+    addArchive: async (taskId: string, file: File, onProgress?: UploadProgress) => {
+      const upload = await uploadTaskFile(base, taskId, file, onProgress);
+      if (upload) return unwrap<TaskAttachment>(api.post(`${base}/tasks/${taskId}/archive`, { upload }));
       const form = new FormData();
       form.append('file', file);
       return unwrap<TaskAttachment>(
         api.post(`${base}/tasks/${taskId}/archive`, form, {
           headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: multipartProgress(onProgress),
         })
       );
     },

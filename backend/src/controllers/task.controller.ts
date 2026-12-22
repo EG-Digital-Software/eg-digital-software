@@ -337,9 +337,10 @@ export const deleteAttachment = asyncHandler(async (req: Request, res: Response)
 // team members view archived files through the task payload but never mutate.
 
 export const uploadArchive = asyncHandler(async (req: Request, res: Response) => {
-  if (!req.file) throw ApiError.badRequest('No file uploaded');
+  const upload = taskFileFrom(req);
+  if (!upload) throw ApiError.badRequest('No file uploaded');
   const customerId = await resolve(req);
-  const file = await taskService.addArchiveFile(customerId, req.params.taskId, req.file, req.user?.sub);
+  const file = await taskService.addArchiveFile(customerId, req.params.taskId, upload, req.user?.sub);
   return ok(res, file, 'File archived', 201);
 });
 

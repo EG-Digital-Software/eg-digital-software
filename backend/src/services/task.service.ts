@@ -1054,28 +1054,33 @@ export async function deleteAttachment(customerId: string, taskId: string, attac
 export async function addArchiveFile(
   customerId: string,
   taskId: string,
-  file: { originalname: string; buffer: Buffer; mimetype: string; size: number },
+  file: TaskFileInput,
   uploadedById?: string
 ) {
   await ensureTask(customerId, taskId);
-  const safeName = file.originalname.replace(/[^\w.\-]+/g, '_');
-  const key = `tasks/${taskId}/archive/${Date.now()}-${safeName}`;
-  const url = await storage.save(key, file.buffer, file.mimetype);
+  // Sent through the API (small files / no direct storage) — stored here.
+  if ('buffer' in file) {
+    const safeName = file.originalname.replace(/[^\w.\-]+/g, '_');
+    const key = `tasks/${taskId}/archive/${Date.now()}-${safeName}`;
+    const url = await storage.save(key, file.buffer, file.mimetype);
+    const saved = await prisma.taskAttachment.create({
+      data: { taskId, kind: 'ARCHIVE', fileName: file.originalname, url, size: file.size, contentType: file.mimetype, uploadedById },
+    });
+    // A saved website (ZIP or HTML page) also gets a fast, clickable copy for
+    // viewing. The upload itself stays untouched for download.
+    if (isSiteUpload(file.originalname, file.mimetype)) {
+      buildArchiveSiteInBackground(key, file.buffer, file.originalname, file.mimetype);
+    }
+    return saved;
+  }
+  // Uploaded by the browser straight into storage (any size) — confirm it landed in this task's upload area.
+  const size = await confirmUpload(file, taskUploadPrefix(taskId));
+  const contentType = file.contentType || 'application/octet-stream';
   const saved = await prisma.taskAttachment.create({
-    data: {
-      taskId,
-      kind: 'ARCHIVE',
-      fileName: file.originalname,
-      url,
-      size: file.size,
-      contentType: file.mimetype,
-      uploadedById,
-    },
+    data: { taskId, kind: 'ARCHIVE', fileName: file.fileName, url: file.url, size, contentType, uploadedById },
   });
-  // A saved website (ZIP or HTML page) also gets a fast, clickable copy for
-  // viewing. The upload itself stays untouched for download.
-  if (isSiteUpload(file.originalname, file.mimetype)) {
-    buildArchiveSiteInBackground(key, file.buffer, file.originalname, file.mimetype);
+  if (isSiteUpload(file.fileName, contentType)) {
+    buildArchiveSiteInBackground(storage.keyOf(file.url), () => storage.read(file.url), file.fileName, contentType);
   }
   return saved;
 }

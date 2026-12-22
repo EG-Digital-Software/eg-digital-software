@@ -550,10 +550,16 @@ export function TaskDialog({
     onError: (e, _id, ctx) => { if (ctx?.prev) qc.setQueryData(taskKey, ctx.prev); toast.error(apiErrorMessage(e)); },
     onSettled: () => { invalidateTask(); invalidate(); },
   });
+  // Archive upload progress (0–100) while a file is going up; null when idle.
+  const [archiveProgress, setArchiveProgress] = useState<{ name: string; pct: number } | null>(null);
   const uploadArchive = useMutation({
-    mutationFn: (file: File) => api.addArchive(task!.id, file),
+    mutationFn: (file: File) => {
+      setArchiveProgress({ name: file.name, pct: 0 });
+      return api.addArchive(task!.id, file, (pct) => setArchiveProgress({ name: file.name, pct }));
+    },
     onSuccess: () => { invalidateTask(); invalidate(); toast.success('File archived'); },
     onError: (e) => toast.error(apiErrorMessage(e)),
+    onSettled: () => setArchiveProgress(null),
   });
   const renameArchive = useMutation({
     mutationFn: (v: { id: string; fileName: string }) => api.renameArchive(task!.id, v.id, v.fileName),
@@ -1445,6 +1451,7 @@ export function TaskDialog({
                 files={liveTask?.archive ?? []}
                 isAdmin={isAdmin}
                 uploading={uploadArchive.isPending}
+                uploadProgress={archiveProgress}
                 onUpload={(f) => uploadArchive.mutate(f)}
                 onRename={(id, fileName) => renameArchive.mutate({ id, fileName })}
                 onDelete={(id) => removeArchive.mutate(id)}
