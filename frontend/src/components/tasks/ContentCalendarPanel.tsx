@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Film,
   Image as ImageIcon,
+  Layers,
   Link2,
   Loader2,
   Plus,
@@ -219,15 +220,123 @@ const inputCls = 'w-full rounded-[10px] border border-[#D0D5DD] bg-white px-3 te
 
 function Thumb({ post, className }: { post: ContentPost; className?: string }) {
   const m = post.media;
-  if (m && m.type?.startsWith('image/')) {
-    return <img src={mediaUrl(m.url)} alt="" className={cn('object-cover', className)} loading="lazy" />;
-  }
+  const n = post.mediaItems?.length ?? 0;
+  const inner =
+    m && m.type?.startsWith('image/') ? (
+      <img src={mediaUrl(m.url)} alt="" className={cn('object-cover', className)} loading="lazy" />
+    ) : (
+      <span aria-hidden="true" className={cn('grid place-items-center bg-[#E8EDF4]', className)}>
+        {m ? <Film className="h-3.5 w-3.5 text-[#5A6372]" /> : <ImageIcon className="h-3.5 w-3.5 text-[#5A6372]" />}
+      </span>
+    );
+  if (n < 2) return inner;
   return (
-    <span aria-hidden="true" className={cn('grid place-items-center bg-[#E8EDF4]', className)}>
-      {m ? <Film className="h-3.5 w-3.5 text-[#5A6372]" /> : <ImageIcon className="h-3.5 w-3.5 text-[#5A6372]" />}
+    <span className="relative inline-flex shrink-0">
+      {inner}
+      <CarouselBadge n={n} />
     </span>
   );
 }
+
+/** Small "▣ 3" marker on a thumbnail of a carousel post. */
+function CarouselBadge({ n }: { n: number }) {
+  return (
+    <span title={`Carousel · ${n} slides`} className="absolute right-0.5 top-0.5 inline-flex items-center gap-0.5 rounded bg-black/65 px-1 text-[10px] font-semibold leading-4 text-white">
+      <Layers className="h-2.5 w-2.5" />{n}
+    </span>
+  );
+}
+
+type Slide = { url: string; name: string | null; type: string | null; size?: number | null; width?: number | null; height?: number | null };
+
+/** A post's designs in order: its carousel slides, or its single design. */
+function slidesOf(p?: ContentPost): Slide[] {
+  if (p?.mediaItems && p.mediaItems.length >= 2) return p.mediaItems;
+  return p?.media ? [p.media] : [];
+}
+
+/** Big preview of a post's design — with arrows and dots when it is a carousel. */
+function SlideView({ slides, className }: { slides: Slide[]; className?: string }) {
+  const [i, setI] = useState(0);
+  const at = Math.min(i, Math.max(0, slides.length - 1));
+  const s = slides[at];
+  if (!s) return null;
+  const many = slides.length > 1;
+  return (
+    <div className={cn('relative h-full w-full', className)}>
+      {s.type?.startsWith('video/') ? (
+        <video key={s.url} src={mediaUrl(s.url)} controls className="h-full w-full object-contain" />
+      ) : (
+        <img src={mediaUrl(s.url)} alt={s.name ?? 'Design'} className="h-full w-full object-contain" />
+      )}
+      {many && (
+        <>
+          <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">{at + 1} / {slides.length}</span>
+          <button type="button" aria-label="Previous slide" disabled={at === 0} onClick={() => setI(at - 1)} className="absolute left-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#161B26] shadow disabled:opacity-0">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button type="button" aria-label="Next slide" disabled={at === slides.length - 1} onClick={() => setI(at + 1)} className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#161B26] shadow disabled:opacity-0">
+            <ChevronRight className="h-4 w-4" />
+          </button>
+          <span className="absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1">
+            {slides.map((x, k) => (
+              <button key={`${x.url}-${k}`} type="button" aria-label={`Slide ${k + 1}`} onClick={() => setI(k)} className={cn('h-1.5 w-1.5 rounded-full', k === at ? 'bg-white' : 'bg-white/50')} />
+            ))}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Carousel slides in order, with move left/right and remove. */
+function SlideStrip({ slides, onMove, onRemove, disabled }: { slides: Slide[]; onMove: (from: number, to: number) => void; onRemove: (i: number) => void; disabled?: boolean }) {
+  return (
+    <ol className="flex flex-wrap gap-2">
+      {slides.map((s, i) => (
+        <li key={`${s.url}-${i}`} className="flex w-[72px] flex-col items-center gap-1">
+          <span className="relative grid h-[90px] w-[72px] place-items-center overflow-hidden rounded-lg border border-[#E4E7EC] bg-[#E8EDF4]">
+            {s.type?.startsWith('video/') ? <video src={mediaUrl(s.url)} muted preload="metadata" className="h-full w-full object-cover" /> : <img src={mediaUrl(s.url)} alt="" className="h-full w-full object-cover" />}
+            <span className="absolute left-1 top-1 rounded bg-black/65 px-1 text-[10px] font-semibold leading-4 text-white">{i + 1}</span>
+          </span>
+          <span className="flex items-center gap-0.5">
+            <button type="button" aria-label={`Move slide ${i + 1} left`} disabled={disabled || i === 0} onClick={() => onMove(i, i - 1)} className="grid h-6 w-6 place-items-center rounded text-[#344054] hover:bg-[#EEF1F5] disabled:opacity-30"><ChevronLeft className="h-3.5 w-3.5" /></button>
+            <button type="button" aria-label={`Remove slide ${i + 1}`} disabled={disabled} onClick={() => onRemove(i)} className="grid h-6 w-6 place-items-center rounded text-[#A8261B] hover:bg-[#FDECEA] disabled:opacity-30"><X className="h-3.5 w-3.5" /></button>
+            <button type="button" aria-label={`Move slide ${i + 1} right`} disabled={disabled || i === slides.length - 1} onClick={() => onMove(i, i + 1)} className="grid h-6 w-6 place-items-center rounded text-[#344054] hover:bg-[#EEF1F5] disabled:opacity-30"><ChevronRight className="h-3.5 w-3.5" /></button>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Single design or carousel. */
+function PostTypeToggle({ carousel, onChange, disabled }: { carousel: boolean; onChange: (carousel: boolean) => void; disabled?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="Post type" className="inline-flex rounded-[10px] border border-[#D0D5DD] bg-white p-0.5 text-[13px] font-medium">
+      {[false, true].map((c) => (
+        <button
+          key={String(c)}
+          type="button"
+          role="radio"
+          aria-checked={carousel === c}
+          disabled={disabled}
+          onClick={() => carousel !== c && onChange(c)}
+          className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg px-3 disabled:opacity-50', carousel === c ? 'bg-[#0F1F33] text-white' : 'text-[#344054] hover:bg-[#F6F7F9]')}
+        >
+          {c ? <><Layers className="h-3.5 w-3.5" />Carousel</> : <><ImageIcon className="h-3.5 w-3.5" />Single</>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const moveItem = <T,>(list: T[], from: number, to: number) => {
+  const next = [...list];
+  const [it] = next.splice(from, 1);
+  next.splice(to, 0, it);
+  return next;
+};
 
 // ─── Panel ────────────────────────────────────────────────
 
@@ -592,7 +701,9 @@ interface DayForm {
   caption: string;
   platforms: string[];
   time: string;
-  media: DayMedia | null;
+  /** One design, or the carousel slides in order. */
+  media: DayMedia[];
+  carousel: boolean;
 }
 
 /**
@@ -625,11 +736,13 @@ function DayDialog({
   const tz = DEFAULT_TZ;
   const now = useNow();
   const today = isoToZoned(new Date(now).toISOString(), tz).date;
-  const blank = (): DayForm => ({ title: '', caption: '', platforms: ['fb', 'ig'], time: date < today ? '12:00' : '18:00', media: null });
+  const blank = (): DayForm => ({ title: '', caption: '', platforms: ['fb', 'ig'], time: date < today ? '12:00' : '18:00', media: [], carousel: false });
   const [adding, setAdding] = useState(data.canEdit && (startAdding || posts.length === 0));
   const [form, setForm] = useState<DayForm>(blank);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<null | 'save' | 'approval'>(null);
+  // Each new post on this day starts with an empty design list.
+  const designs = useDesigns([]);
   const set = (patch: Partial<DayForm>) => setForm((f) => ({ ...f, ...patch }));
 
   useEffect(() => {
@@ -646,15 +759,29 @@ function DayDialog({
   async function pickMedia(att: ContentCalendar['attachments'][number]) {
     setPicking(false);
     const dims = await measure(mediaUrl(att.url) ?? att.url, att.contentType);
-    set({ media: { id: att.id, url: att.url, name: att.fileName, type: att.contentType, w: dims?.w ?? null, h: dims?.h ?? null } });
+    set({ media: [{ id: att.id, url: att.url, name: att.fileName, type: att.contentType, w: dims?.w ?? null, h: dims?.h ?? null }] });
+  }
+
+  /** Carousel: add a slide at the end, or take it out if it is already in. */
+  async function toggleSlide(att: ContentCalendar['attachments'][number]) {
+    if (form.media.some((m) => m.id === att.id)) {
+      setForm((f) => ({ ...f, media: f.media.filter((m) => m.id !== att.id) }));
+      return;
+    }
+    const dims = await measure(mediaUrl(att.url) ?? att.url, att.contentType);
+    const slide: DayMedia = { id: att.id, url: att.url, name: att.fileName, type: att.contentType, w: dims?.w ?? null, h: dims?.h ?? null };
+    setForm((f) => (f.media.some((m) => m.id === att.id) ? f : { ...f, media: [...f.media, slide] }));
   }
 
   async function submit(kind: 'save' | 'approval') {
     if (!form.time) return toast.error('Pick the time');
     if (!form.platforms.length) return toast.error(past ? 'Choose the platforms it was posted on' : 'Choose at least one platform');
-    if (!form.media && !form.caption.trim()) return toast.error('Add the post (image/video) or a caption');
+    if (!form.media.length && !form.caption.trim()) return toast.error('Add the post (image/video) or a caption');
+    if (form.carousel && form.media.length === 1) return toast.error('A carousel needs at least 2 slides — add more, or switch to Single');
     if (kind === 'approval' && past) return toast.error('This time has passed — it cannot be scheduled. Use Save to log it as posted.');
-    const name = form.title.trim() || form.caption.trim().split('\n')[0].slice(0, 60).trim() || form.media?.name.replace(/\.[^.]+$/, '').slice(0, 60) || `Post ${form.time}`;
+    // Cut by characters (not UTF-16 units) so an emoji at the cut is never split in half.
+    const cut = (s: string) => Array.from(s).slice(0, 60).join('').trim();
+    const name = form.title.trim() || cut(form.caption.trim().split('\n')[0]) || cut(form.media[0]?.name.replace(/\.[^.]+$/, '') ?? '') || `Post ${form.time}`;
     setBusy(kind);
     let id: string | null = null;
     try {
@@ -664,13 +791,18 @@ function DayDialog({
         platforms: form.platforms,
         scheduledAt: iso,
         timeZone: tz,
-        ...(form.media ? { attachmentId: form.media.id, mediaWidth: form.media.w, mediaHeight: form.media.h } : {}),
+        ...(form.media.length >= 2
+          ? { attachmentIds: form.media.map((m) => m.id), mediaDims: form.media.map((m) => ({ w: m.w, h: m.h })) }
+          : form.media[0]
+            ? { attachmentId: form.media[0].id, mediaWidth: form.media[0].w, mediaHeight: form.media[0].h }
+            : {}),
       });
       id = r.id;
       if (kind === 'approval') await api.contentPostAction(taskId, id, 'request-approval');
       else if (past) await api.contentPostAction(taskId, id, 'mark-posted');
       toast.success(kind === 'approval' ? 'Sent to the client for approval' : past ? 'Saved — logged as posted' : 'Saved as a draft');
       setForm(blank());
+      designs.reset();
     } catch (e) {
       toast.error(id ? `The post was added as a draft, but: ${apiErrorMessage(e)}` : apiErrorMessage(e));
     } finally {
@@ -733,15 +865,35 @@ function DayDialog({
               </div>
 
               <div className="flex flex-wrap gap-4">
-                <div className="flex flex-none flex-col gap-2">
-                  <button type="button" onClick={() => setPicking(true)} disabled={!!busy} className="grid h-[150px] w-[120px] place-items-center overflow-hidden rounded-xl border border-dashed border-[#98A2B3] bg-white text-[#5A6372] hover:border-[#0F1F33] disabled:opacity-50">
-                    {form.media ? (
-                      form.media.type?.startsWith('video/') ? <video src={mediaUrl(form.media.url)} muted preload="metadata" className="h-full w-full object-cover" /> : <img src={mediaUrl(form.media.url)} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="flex flex-col items-center gap-1.5 px-2 text-center text-xs font-medium"><Upload className="h-5 w-5" />Post image / video</span>
-                    )}
-                  </button>
-                  {form.media && <button type="button" onClick={() => set({ media: null })} className="text-xs text-[#A8261B] hover:underline">Remove</button>}
+                <div className={cn('flex flex-col gap-2', form.carousel ? 'w-full' : 'flex-none')}>
+                  <PostTypeToggle carousel={form.carousel} disabled={!!busy} onChange={(c) => set({ carousel: c, media: c ? form.media : form.media.slice(0, 1) })} />
+                  {form.carousel ? (
+                    <div className="flex flex-col gap-2">
+                      {form.media.length > 0 && (
+                        <SlideStrip
+                          slides={form.media}
+                          disabled={!!busy}
+                          onMove={(a, b) => set({ media: moveItem(form.media, a, b) })}
+                          onRemove={(i) => set({ media: form.media.filter((_, k) => k !== i) })}
+                        />
+                      )}
+                      <button type="button" onClick={() => setPicking(true)} disabled={!!busy} className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-[10px] border border-dashed border-[#98A2B3] bg-white px-4 text-[13px] font-medium text-[#344054] hover:border-[#0F1F33] disabled:opacity-50">
+                        <Plus className="h-4 w-4" />{form.media.length ? 'Add / change slides' : 'Add slides (2 or more)'}
+                      </button>
+                      <span className="text-xs text-[#5A6372]">{form.media.length} slide{form.media.length === 1 ? '' : 's'} · Instagram/Facebook up to 10 · LinkedIn up to 20 (images) · TikTok up to 35 (photos) · not on YouTube</span>
+                    </div>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => setPicking(true)} disabled={!!busy} className="grid h-[150px] w-[120px] place-items-center overflow-hidden rounded-xl border border-dashed border-[#98A2B3] bg-white text-[#5A6372] hover:border-[#0F1F33] disabled:opacity-50">
+                        {form.media[0] ? (
+                          form.media[0].type?.startsWith('video/') ? <video src={mediaUrl(form.media[0].url)} muted preload="metadata" className="h-full w-full object-cover" /> : <img src={mediaUrl(form.media[0].url)} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <span className="flex flex-col items-center gap-1.5 px-2 text-center text-xs font-medium"><Upload className="h-5 w-5" />Post image / video</span>
+                        )}
+                      </button>
+                      {form.media[0] && <button type="button" onClick={() => set({ media: [] })} className="text-xs text-[#A8261B] hover:underline">Remove</button>}
+                    </>
+                  )}
                 </div>
                 <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-3">
                   <label className="flex flex-col gap-1.5">
@@ -801,7 +953,21 @@ function DayDialog({
 
       {picking && (
         <div onClick={(e) => e.stopPropagation()}>
-          <DesignPicker api={api} taskId={taskId} attachments={data.attachments} currentUrl={form.media?.url ?? null} onPick={(a) => void pickMedia(a)} onClose={() => setPicking(false)} refresh={refresh} />
+          <DesignPicker
+            api={api}
+            taskId={taskId}
+            attachments={designs.list}
+            currentUrl={form.media[0]?.url ?? null}
+            onPick={(a) => void pickMedia(a)}
+            onUploaded={designs.add}
+            onDeleted={(a) => {
+              designs.remove(a.id);
+              setForm((f) => ({ ...f, media: f.media.filter((m) => m.id !== a.id) }));
+            }}
+            {...(form.carousel ? { selectedIds: form.media.map((m) => m.id), onToggle: (a: Design) => void toggleSlide(a), onDone: () => setPicking(false) } : {})}
+            onClose={() => setPicking(false)}
+            refresh={refresh}
+          />
         </div>
       )}
     </div>
@@ -885,6 +1051,13 @@ function PostView({
   const post = postId ? data.posts.find((p) => p.id === postId) : undefined;
   const [form, setForm] = useState<Form>(() => formFrom(post, initialDate));
   const [picking, setPicking] = useState(false);
+  // Only this post's own design (and what is uploaded for it) shows in the picker.
+  const slides = slidesOf(post);
+  const currentDesigns = slides.map((s) => data.attachments.find((a) => a.url === s.url)).filter((a): a is Design => !!a);
+  const designs = useDesigns(currentDesigns);
+  const [carousel, setCarousel] = useState(slides.length >= 2);
+  // Carousel slides being chosen in the picker (attachment ids, in order).
+  const [draftIds, setDraftIds] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const now = useNow();
@@ -984,6 +1157,40 @@ function PostView({
     }, 'Design set').catch(() => undefined);
   }
 
+  /** Save the carousel slides (attachment ids in order); creates the post first if needed. */
+  async function saveSlides(ids: string[], success: string) {
+    await run('design', async () => {
+      const files = ids.map((id) => data.attachments.find((a) => a.id === id) ?? designs.list.find((a) => a.id === id)).filter((a): a is Design => !!a);
+      const dims = await Promise.all(files.map((f) => measure(mediaUrl(f.url) ?? f.url, f.contentType)));
+      const id = post ? post.id : await save(true);
+      await api.updateContentPost(taskId, id, {
+        attachmentIds: files.map((f) => f.id),
+        mediaDims: dims.map((d) => ({ w: d?.w ?? null, h: d?.h ?? null })),
+      });
+    }, success).catch(() => undefined);
+  }
+
+  /** Slides of the saved post as attachment ids; null when one is no longer in the task's files. */
+  const slideIds = (): string[] | null => {
+    const ids = slides.map((s) => data.attachments.find((a) => a.url === s.url)?.id ?? designs.list.find((a) => a.url === s.url)?.id);
+    return ids.every(Boolean) ? (ids as string[]) : null;
+  };
+
+  function changeSlides(next: (ids: string[]) => string[], success: string) {
+    const ids = slideIds();
+    if (!ids) return toast.error('A slide’s file was deleted from the task — choose the slides again');
+    void saveSlides(next(ids), success);
+  }
+
+  function switchType(toCarousel: boolean) {
+    setCarousel(toCarousel);
+    // Back to a single design: keep the first slide only.
+    if (!toCarousel && post && slides.length >= 2) {
+      const ids = slideIds();
+      if (ids) void saveSlides(ids.slice(0, 1), 'Switched to a single design (kept the first slide)');
+    }
+  }
+
   const checks = post?.checks ?? [];
   const failing = checks.filter((c) => !c.ok);
   const canSchedule = !!post && ['APPROVED', 'FAILED'].includes(status);
@@ -1072,13 +1279,10 @@ function PostView({
         <section aria-label="Post content" className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
           <Card className="flex flex-wrap gap-6">
             <div className="flex flex-none flex-col gap-2.5">
+              {!locked && <PostTypeToggle carousel={carousel} disabled={!!busy} onChange={switchType} />}
               <div className="grid h-[360px] w-[288px] place-items-center overflow-hidden rounded-[10px] bg-[#E8EDF4]">
-                {post?.media ? (
-                  post.media.type?.startsWith('video/') ? (
-                    <video src={mediaUrl(post.media.url)} controls className="h-full w-full object-contain" />
-                  ) : (
-                    <img src={mediaUrl(post.media.url)} alt={post.media.name ?? 'Design'} className="h-full w-full object-contain" />
-                  )
+                {slides.length ? (
+                  <SlideView key={slides.map((x) => x.url).join('|')} slides={slides} />
                 ) : (
                   <div className="flex flex-col items-center gap-2.5 px-6 text-center text-[#344054]">
                     <ImageIcon className="h-10 w-10" strokeWidth={1.6} />
@@ -1087,15 +1291,34 @@ function PostView({
                   </div>
                 )}
               </div>
-              {post?.media && (
+              {carousel && !locked && slides.length > 0 && (
+                <div className="max-w-[288px]">
+                  <SlideStrip
+                    slides={slides}
+                    disabled={!!busy}
+                    onMove={(a, b) => changeSlides((ids) => moveItem(ids, a, b), 'Slide order saved')}
+                    onRemove={(i) => changeSlides((ids) => ids.filter((_, k) => k !== i), 'Slide removed')}
+                  />
+                </div>
+              )}
+              {slides.length >= 2 && <span className="text-xs font-medium text-[#344054]">Carousel · {slides.length} slides</span>}
+              {post?.media && slides.length < 2 && (
                 <span className="max-w-[288px] truncate text-xs text-[#5A6372]">
                   {post.media.name}{post.media.width && post.media.height ? ` · ${post.media.width} × ${post.media.height}` : ''}{post.media.size ? ` · ${fmtSize(post.media.size)}` : ''}
                 </span>
               )}
               {!locked && (
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setPicking(true)} disabled={!!busy} className="h-10 flex-1 rounded-[10px] border border-[#D0D5DD] bg-white text-[13px] text-[#344054] hover:bg-[#F6F7F9] disabled:opacity-50">
-                    {busy === 'design' ? 'Setting…' : post?.media ? 'Replace design' : 'Choose design'}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (carousel) setDraftIds(slideIds() ?? []);
+                      setPicking(true);
+                    }}
+                    disabled={!!busy}
+                    className="h-10 flex-1 rounded-[10px] border border-[#D0D5DD] bg-white text-[13px] text-[#344054] hover:bg-[#F6F7F9] disabled:opacity-50"
+                  >
+                    {busy === 'design' ? 'Setting…' : carousel ? (slides.length ? 'Add / change slides' : 'Choose slides (2 or more)') : post?.media ? 'Replace design' : 'Choose design'}
                   </button>
                   {post?.media && (
                     <button type="button" aria-label="Remove design" onClick={() => run('design', () => api.updateContentPost(taskId, post.id, { attachmentId: null }), 'Design removed').catch(() => undefined)} className="grid h-10 w-10 place-items-center rounded-[10px] border border-[#D0D5DD] bg-white text-[#5A6372] hover:bg-[#F6F7F9]">
@@ -1196,7 +1419,7 @@ function PostView({
               value={form.tiktok}
               onChange={(tiktok) => set({ tiktok })}
               locked={locked}
-              isVideo={!!post?.media?.type?.startsWith('video/')}
+              isVideo={slides.length < 2 && !!post?.media?.type?.startsWith('video/')}
               onAccounts={onAccounts}
             />
           )}
@@ -1263,9 +1486,25 @@ function PostView({
         <DesignPicker
           api={api}
           taskId={taskId}
-          attachments={data.attachments}
+          attachments={designs.list}
           currentUrl={post?.media?.url ?? null}
           onPick={pickDesign}
+          onUploaded={designs.add}
+          onDeleted={(a) => {
+            designs.remove(a.id);
+            setDraftIds((ids) => ids.filter((x) => x !== a.id));
+          }}
+          {...(carousel
+            ? {
+                selectedIds: draftIds,
+                onToggle: (a: Design) => setDraftIds((ids) => (ids.includes(a.id) ? ids.filter((x) => x !== a.id) : [...ids, a.id])),
+                onDone: () => {
+                  if (draftIds.length === 1) return void toast.error('A carousel needs at least 2 slides — add one more');
+                  setPicking(false);
+                  if (JSON.stringify(draftIds) !== JSON.stringify(slideIds())) void saveSlides(draftIds, draftIds.length ? 'Carousel saved' : 'Slides removed');
+                },
+              }
+            : {})}
           onClose={() => setPicking(false)}
           refresh={refresh}
         />
@@ -1461,25 +1700,57 @@ function TikTokSettings({
   );
 }
 
+type Design = ContentCalendar['attachments'][number];
+
+/**
+ * Designs for one post only: the post's current design plus what was uploaded
+ * for it. A new post / new date starts blank — the task's whole library is not
+ * shown here.
+ */
+function useDesigns(initial: Design[]) {
+  const [uploads, setUploads] = useState<Design[]>([]);
+  const list = [...initial.filter((d) => !uploads.some((u) => u.id === d.id)), ...uploads];
+  return {
+    list,
+    add: (d: Design) => setUploads((u) => [d, ...u.filter((x) => x.id !== d.id)]),
+    remove: (id: string) => setUploads((u) => u.filter((x) => x.id !== id)),
+    reset: () => setUploads([]),
+  };
+}
+
 function DesignPicker({
   api,
   taskId,
   attachments,
   currentUrl,
   onPick,
+  onUploaded,
+  onDeleted,
   onClose,
   refresh,
+  selectedIds,
+  onToggle,
+  onDone,
 }: {
   api: TaskApi;
   taskId: string;
-  attachments: ContentCalendar['attachments'];
+  attachments: Design[];
   currentUrl: string | null;
-  onPick: (a: ContentCalendar['attachments'][number]) => void;
+  onPick: (a: Design) => void;
+  onUploaded: (a: Design) => void;
+  onDeleted: (a: Design) => void;
   onClose: () => void;
   refresh: () => void;
+  /** Carousel: the chosen slides in order; tiles toggle in and out, Done closes. */
+  selectedIds?: string[];
+  onToggle?: (a: Design) => void;
+  onDone?: () => void;
 }) {
+  const multi = !!onToggle;
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState<number | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   async function upload(file: File) {
     if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
@@ -1489,12 +1760,30 @@ function DesignPicker({
     setUploading(0);
     try {
       const att = await api.addAttachment(taskId, file, (p) => setUploading(p));
+      const d: Design = { id: att.id, fileName: att.fileName, url: att.url, size: att.size, contentType: att.contentType ?? file.type, createdAt: att.createdAt };
+      onUploaded(d);
       await refresh();
-      onPick({ id: att.id, fileName: att.fileName, url: att.url, size: att.size, contentType: att.contentType ?? file.type, createdAt: att.createdAt });
+      if (onToggle) onToggle(d);
+      else onPick(d);
     } catch (e) {
       toast.error(apiErrorMessage(e));
     } finally {
       setUploading(null);
+    }
+  }
+
+  async function remove(a: Design) {
+    setDeleting(a.id);
+    try {
+      await api.deleteAttachment(taskId, a.id);
+      onDeleted(a);
+      setConfirmId(null);
+      toast.success('File deleted');
+      await refresh();
+    } catch (e) {
+      toast.error(apiErrorMessage(e));
+    } finally {
+      setDeleting(null);
     }
   }
 
@@ -1503,34 +1792,70 @@ function DesignPicker({
       <div className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[#E4E7EC] px-5 py-4">
           <div>
-            <h3 className="text-base font-semibold text-[#161B26]">Choose a design</h3>
-            <p className="text-[13px] text-[#5A6372]">Images and videos from this task’s Attachments tab.</p>
+            <h3 className="text-base font-semibold text-[#161B26]">{multi ? 'Choose carousel slides' : 'Choose a design'}</h3>
+            <p className="text-[13px] text-[#5A6372]">{multi ? 'Tap files in the order they should appear. Tap again to take one out.' : 'Images and videos uploaded for this post.'}</p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-[#F6F7F9]"><X className="h-5 w-5" /></button>
         </div>
         <div className="overflow-y-auto p-5">
           {attachments.length === 0 ? (
-            <p className="py-10 text-center text-sm text-[#5A6372]">No images or videos in Attachments yet — upload one below.</p>
+            <p className="py-10 text-center text-sm text-[#5A6372]">{multi ? 'No slides for this post yet — upload them below (one after another).' : 'No design for this post yet — upload one below.'}</p>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {attachments.map((a) => (
-                <button key={a.id} type="button" onClick={() => onPick(a)} className={cn('flex flex-col gap-1.5 rounded-xl border p-2 text-left hover:border-[#0F1F33]', a.url === currentUrl ? 'border-[#0F1F33] ring-2 ring-[#0F1F33]/15' : 'border-[#E4E7EC]')}>
-                  <span className="grid aspect-[4/5] w-full place-items-center overflow-hidden rounded-lg bg-[#E8EDF4]">
-                    {a.contentType?.startsWith('image/') ? <img src={mediaUrl(a.url)} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Film className="h-6 w-6 text-[#5A6372]" />}
-                  </span>
-                  <span className="truncate text-xs font-medium text-[#161B26]">{a.fileName}</span>
-                  <span className="text-[11px] text-[#5A6372]">{fmtSize(a.size)}</span>
-                </button>
-              ))}
+              {attachments.map((a) => {
+                const order = multi ? (selectedIds ?? []).indexOf(a.id) : -1;
+                const on = multi ? order >= 0 : a.url === currentUrl;
+                return (
+                <div key={a.id} className={cn('flex flex-col gap-1.5 rounded-xl border p-2', on ? 'border-[#0F1F33] ring-2 ring-[#0F1F33]/15' : 'border-[#E4E7EC]')}>
+                  <button type="button" aria-pressed={multi ? on : undefined} onClick={() => (onToggle ? onToggle(a) : onPick(a))} className="flex flex-col gap-1.5 text-left">
+                    <span className="relative grid aspect-[4/5] w-full place-items-center overflow-hidden rounded-lg bg-[#E8EDF4]">
+                      {order >= 0 && <span className="absolute left-1.5 top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-[#0F1F33] px-1.5 text-xs font-semibold text-white">{order + 1}</span>}
+                      {a.contentType?.startsWith('image/') ? <img src={mediaUrl(a.url)} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Film className="h-6 w-6 text-[#5A6372]" />}
+                    </span>
+                    <span className="truncate text-xs font-medium text-[#161B26]">{a.fileName}</span>
+                    <span className="text-[11px] text-[#5A6372]">{fmtSize(a.size)}</span>
+                  </button>
+                  {confirmId === a.id ? (
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="text-[#5A6372]">Delete?</span>
+                      <button type="button" disabled={deleting === a.id} onClick={() => void remove(a)} className="font-semibold text-[#A8261B] hover:underline disabled:opacity-50">{deleting === a.id ? 'Deleting…' : 'Yes'}</button>
+                      <button type="button" disabled={deleting === a.id} onClick={() => setConfirmId(null)} className="font-medium text-[#5A6372] hover:underline">No</button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmId(a.id)} className="inline-flex items-center gap-1 self-start text-xs font-medium text-[#A8261B] hover:underline">
+                      <Trash2 className="h-3.5 w-3.5" />Delete
+                    </button>
+                  )}
+                </div>
+                );
+              })}
             </div>
           )}
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-[#E4E7EC] px-5 py-4">
           <span className="text-xs text-[#5A6372]">Instagram: JPEG, 4:5 to 1.91:1, under 8 MB · TikTok photos: JPEG or WebP · LinkedIn: JPEG, PNG or GIF · Videos: MP4/MOV (YouTube: video only)</span>
-          <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(f); }} />
-          <Btn primary onClick={() => fileRef.current?.click()} busy={uploading !== null}>
-            {uploading !== null ? `Uploading ${uploading}%` : <><Upload className="h-4 w-4" />Upload new</>}
-          </Btn>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*,video/*"
+            multiple={multi}
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void (async () => { for (const f of files) await upload(f); })();
+            }}
+          />
+          <div className="flex shrink-0 gap-2">
+            <Btn primary={!multi} onClick={() => fileRef.current?.click()} busy={uploading !== null}>
+              {uploading !== null ? `Uploading ${uploading}%` : <><Upload className="h-4 w-4" />Upload new</>}
+            </Btn>
+            {multi && (
+              <Btn primary onClick={() => (onDone ?? onClose)()} disabled={uploading !== null}>
+                Done · {(selectedIds ?? []).length} slide{(selectedIds ?? []).length === 1 ? '' : 's'}
+              </Btn>
+            )}
+          </div>
         </div>
       </div>
     </div>

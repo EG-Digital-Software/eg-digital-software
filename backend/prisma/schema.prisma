@@ -1471,6 +1471,10 @@ model ContentPost {
   mediaSize      Int?
   mediaWidth     Int?
   mediaHeight    Int?
+  /// Carousel: every design in order [{ url, name, type, size, width, height }]
+  /// when the post has 2 or more. The media* columns above hold the first one.
+  /// Null for a single-design post.
+  mediaItems     Json?
   /// Platform keys: fb, ig, tt.
   platforms      String[]  @default([])
   /// TikTok post settings chosen by the team for this post: { privacy,

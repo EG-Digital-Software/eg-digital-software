@@ -294,6 +294,8 @@ export interface PublishInput {
   mediaUrl: string | null;
   mediaType: string | null;
   mediaSize: number | null;
+  /** Carousel: every image in order (2 or more) — posted as one multi-image post. */
+  imageUrls?: string[];
 }
 
 export const LI = { text: 3000, imageBytes: 36 * 1024 * 1024, videoBytes: 500 * 1024 * 1024 };
@@ -339,7 +341,11 @@ async function uploadVideo(token: string, owner: string, src: string, known: num
 export async function publish(token: string, input: PublishInput) {
   const author = orgUrn(input.orgId);
   let content: Record<string, unknown> | undefined;
-  if (input.mediaUrl && input.mediaType) {
+  if (input.imageUrls && input.imageUrls.length >= 2) {
+    const images: { id: string }[] = [];
+    for (const url of input.imageUrls) images.push({ id: await uploadImage(token, author, url) });
+    content = { multiImage: { images } };
+  } else if (input.mediaUrl && input.mediaType) {
     const id = input.mediaType.startsWith('video/') ? await uploadVideo(token, author, input.mediaUrl, input.mediaSize) : await uploadImage(token, author, input.mediaUrl);
     content = { media: { id, ...(input.mediaType.startsWith('video/') ? { title: input.title.slice(0, 200) } : {}) } };
   }

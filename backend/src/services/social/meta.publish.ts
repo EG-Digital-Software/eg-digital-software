@@ -61,6 +61,8 @@ export interface PublishContent {
   mediaUrl: string | null;
   mediaType: string | null;
   firstComment: string;
+  /** Carousel: every slide in order (2 or more). Takes the place of mediaUrl. */
+  carousel?: { url: string; type: string | null }[];
 }
 
 export interface PublishResult {
@@ -83,7 +85,19 @@ async function permalinkOf(id: string, field: string, token: string) {
 
 export async function publishFacebook(pageId: string, token: string, c: PublishContent): Promise<PublishResult> {
   let postId: string;
-  if (c.mediaUrl && isVideo(c.mediaType)) {
+  if (c.carousel && c.carousel.length >= 2) {
+    // Multi-photo post: upload each photo unpublished, then one feed post with all of them.
+    if (c.carousel.some((m) => isVideo(m.type))) throw new MetaError('Facebook carousels take images only — remove the videos.');
+    const ids: string[] = [];
+    for (const m of c.carousel) {
+      const r = await graphPost<{ id: string }>(`/${pageId}/photos`, { url: m.url, published: 'false' }, token);
+      ids.push(r.id);
+    }
+    const fields: Record<string, string> = { message: c.message };
+    ids.forEach((id, i) => { fields[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id }); });
+    const r = await graphPost<{ id: string }>(`/${pageId}/feed`, fields, token);
+    postId = r.id;
+  } else if (c.mediaUrl && isVideo(c.mediaType)) {
     const r = await graphPost<{ id: string }>(`/${pageId}/videos`, { file_url: c.mediaUrl, description: c.message }, token);
     postId = r.id;
   } else if (c.mediaUrl) {
@@ -107,26 +121,50 @@ export async function publishFacebook(pageId: string, token: string, c: PublishC
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function publishInstagram(igId: string, token: string, c: PublishContent): Promise<PublishResult> {
-  if (!c.mediaUrl) throw new MetaError('Instagram needs an image or video — add a design first.');
-  const video = isVideo(c.mediaType);
-  const container = await graphPost<{ id: string }>(
-    `/${igId}/media`,
-    video ? { media_type: 'REELS', video_url: c.mediaUrl, caption: c.message } : { image_url: c.mediaUrl, caption: c.message },
-    token
-  );
-  // Meta fetches and processes the file first; publishing before it is FINISHED fails.
+/** Meta fetches and processes each file first; publishing before it is FINISHED fails. */
+async function waitForContainer(id: string, token: string, video: boolean, what = 'the design') {
   const deadline = Date.now() + (video ? 5 * 60_000 : 60_000);
   for (;;) {
-    const st = await graph<{ status_code?: string; status?: string }>(`/${container.id}`, { fields: 'status_code,status' }, token);
-    if (!st.status_code || st.status_code === 'FINISHED') break;
+    const st = await graph<{ status_code?: string; status?: string }>(`/${id}`, { fields: 'status_code,status' }, token);
+    if (!st.status_code || st.status_code === 'FINISHED') return;
     if (st.status_code === 'ERROR' || st.status_code === 'EXPIRED') {
-      throw new MetaError(`Instagram could not process the design (${st.status ?? st.status_code}). Check the file type and size.`);
+      throw new MetaError(`Instagram could not process ${what} (${st.status ?? st.status_code}). Check the file type and size.`);
     }
-    if (Date.now() > deadline) throw new MetaError('Instagram took too long to process the design. Try again in a few minutes.');
+    if (Date.now() > deadline) throw new MetaError(`Instagram took too long to process ${what}. Try again in a few minutes.`);
     await sleep(video ? 5000 : 2000);
   }
-  const pub = await graphPost<{ id: string }>(`/${igId}/media_publish`, { creation_id: container.id }, token);
+}
+
+export async function publishInstagram(igId: string, token: string, c: PublishContent): Promise<PublishResult> {
+  let containerId: string;
+  if (c.carousel && c.carousel.length >= 2) {
+    // Carousel: one item container per slide, then a CAROUSEL container holding them.
+    const children: string[] = [];
+    for (const [i, m] of c.carousel.entries()) {
+      const video = isVideo(m.type);
+      const child = await graphPost<{ id: string }>(
+        `/${igId}/media`,
+        video ? { media_type: 'VIDEO', video_url: m.url, is_carousel_item: 'true' } : { image_url: m.url, is_carousel_item: 'true' },
+        token
+      );
+      await waitForContainer(child.id, token, video, `slide ${i + 1}`);
+      children.push(child.id);
+    }
+    const container = await graphPost<{ id: string }>(`/${igId}/media`, { media_type: 'CAROUSEL', children: children.join(','), caption: c.message }, token);
+    await waitForContainer(container.id, token, false, 'the carousel');
+    containerId = container.id;
+  } else {
+    if (!c.mediaUrl) throw new MetaError('Instagram needs an image or video — add a design first.');
+    const video = isVideo(c.mediaType);
+    const container = await graphPost<{ id: string }>(
+      `/${igId}/media`,
+      video ? { media_type: 'REELS', video_url: c.mediaUrl, caption: c.message } : { image_url: c.mediaUrl, caption: c.message },
+      token
+    );
+    await waitForContainer(container.id, token, video);
+    containerId = container.id;
+  }
+  const pub = await graphPost<{ id: string }>(`/${igId}/media_publish`, { creation_id: containerId }, token);
   const permalink = await permalinkOf(pub.id, 'permalink', token);
   let warning: string | undefined;
   if (c.firstComment.trim()) {

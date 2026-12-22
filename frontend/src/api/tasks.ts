@@ -52,6 +52,8 @@ export interface ContentPost {
   hashtags: string;
   firstComment: string;
   media: { url: string; name: string | null; type: string | null; size: number | null; width: number | null; height: number | null } | null;
+  /** Carousel slides in order (2 or more); null for a single-design post. */
+  mediaItems?: { url: string; name: string | null; type: string | null; size: number | null; width: number | null; height: number | null }[] | null;
   platforms: string[];
   tiktok: TikTokPostSettings;
   youtube: YouTubePostSettings;
@@ -179,6 +181,9 @@ export interface ContentPostInput {
   attachmentId?: string | null;
   mediaWidth?: number | null;
   mediaHeight?: number | null;
+  /** Carousel: files in slide order (2+ = carousel, 1 = single design, [] / null = none). */
+  attachmentIds?: string[] | null;
+  mediaDims?: ({ w: number | null; h: number | null } | null)[];
   platforms?: string[];
   scheduledAt?: string | null;
   timeZone?: string;

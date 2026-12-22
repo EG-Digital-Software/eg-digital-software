@@ -319,6 +319,8 @@ export interface PublishInput {
   mediaUrl: string;
   mediaType: string;
   mediaSize: number | null;
+  /** Carousel: every photo in order (2 or more) — posted as one photo post. */
+  photoUrls?: string[];
   settings: PostSettings;
 }
 
@@ -418,7 +420,8 @@ export async function publish(token: string, input: PublishInput): Promise<Publi
   }
   const username = creator.creator_username ?? null;
 
-  if (isVideo(input.mediaType)) {
+  const carousel = input.photoUrls && input.photoUrls.length >= 2 ? input.photoUrls : null;
+  if (!carousel && isVideo(input.mediaType)) {
     const size = await sizeOf(input.mediaUrl, input.mediaSize);
     const plan = chunkPlan(size);
     const init = await call<{ publish_id: string; upload_url: string }>('POST', '/post/publish/video/init/', token, {
@@ -437,7 +440,7 @@ export async function publish(token: string, input: PublishInput): Promise<Publi
   // Photos: TikTok fetches the image itself from a verified address.
   const init = await call<{ publish_id: string }>('POST', '/post/publish/content/init/', token, {
     post_info: { title: input.title.slice(0, 90), description: input.caption, ...postInfo(s, creator), auto_add_music: true },
-    source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: [input.mediaUrl] },
+    source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: carousel ?? [input.mediaUrl] },
     post_mode: 'DIRECT_POST',
     media_type: 'PHOTO',
   });

@@ -182,6 +182,38 @@ function metaState(conn: Conn) {
 
 type PostRow = Prisma.ContentPostGetPayload<object>;
 
+/** One design of a post. A carousel post has 2 or more, in order. */
+export interface MediaItem {
+  url: string;
+  name: string | null;
+  type: string | null;
+  size: number | null;
+  width: number | null;
+  height: number | null;
+}
+
+/** Most slides each platform takes in one carousel post (YouTube has no carousel). */
+export const CAROUSEL_MAX: Record<'ig' | 'fb' | 'li' | 'tt', number> = { ig: 10, fb: 10, li: 20, tt: 35 };
+const CAROUSEL_LIMIT = 35;
+
+/** The post's designs in order: the carousel slides, or its single design (or none). */
+export function mediaItemsOf(p: Pick<PostRow, 'mediaItems' | 'mediaUrl' | 'mediaName' | 'mediaType' | 'mediaSize' | 'mediaWidth' | 'mediaHeight'>): MediaItem[] {
+  if (Array.isArray(p.mediaItems)) {
+    const items = (p.mediaItems as unknown[])
+      .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object' && typeof (m as Record<string, unknown>).url === 'string')
+      .map((m) => ({
+        url: m.url as string,
+        name: typeof m.name === 'string' ? m.name : null,
+        type: typeof m.type === 'string' ? m.type : null,
+        size: typeof m.size === 'number' ? m.size : null,
+        width: typeof m.width === 'number' ? m.width : null,
+        height: typeof m.height === 'number' ? m.height : null,
+      }));
+    if (items.length >= 2) return items;
+  }
+  return p.mediaUrl ? [{ url: p.mediaUrl, name: p.mediaName, type: p.mediaType, size: p.mediaSize, width: p.mediaWidth, height: p.mediaHeight }] : [];
+}
+
 interface Check {
   ok: boolean;
   title: string;
@@ -210,8 +242,11 @@ function checksFor(post: PostRow, platforms: ReturnType<typeof platformState>): 
   out.push(chosen.length ? { ok: true, title: 'Platforms chosen', detail: chosen.map((p) => PLATFORM_NAME[p]).join(' and ') } : { ok: false, title: 'Platforms chosen', detail: 'Choose at least one platform' });
 
   // Design
-  const video = !!post.mediaType?.startsWith('video/');
-  if (!post.mediaUrl) {
+  const items = mediaItemsOf(post);
+  const carousel = items.length >= 2;
+  // A carousel is never a video post as a whole (TikTok takes it as a photo post).
+  const video = !carousel && !!post.mediaType?.startsWith('video/');
+  if (!items.length) {
     const needs = chosen.filter((p) => p === 'ig' || p === 'tt' || p === 'yt').map((p) => PLATFORM_NAME[p]);
     out.push(
       needs.length
@@ -220,58 +255,76 @@ function checksFor(post: PostRow, platforms: ReturnType<typeof platformState>): 
     );
   } else {
     const problems: string[] = [];
-    const size = post.mediaSize ?? 0;
-    const type = (post.mediaType ?? '').toLowerCase();
-    if (chosen.includes('ig')) {
-      if (video) {
-        if (!['video/mp4', 'video/quicktime'].includes(type)) problems.push('Instagram takes MP4 or MOV videos');
-        if (size > IG.videoBytes) problems.push('Instagram videos must be under 300 MB');
-      } else {
-        if (!['image/jpeg', 'image/jpg'].includes(type)) problems.push('Instagram takes JPEG images only');
-        if (size > IG.imageBytes) problems.push('Instagram images must be under 8 MB');
-        if (post.mediaWidth && post.mediaHeight) {
-          const r = post.mediaWidth / post.mediaHeight;
-          if (r < IG.minRatio - 0.005 || r > IG.maxRatio + 0.005) problems.push(`Instagram needs a shape between 4:5 and 1.91:1 (this is ${post.mediaWidth} × ${post.mediaHeight})`);
+    if (carousel) {
+      const n = items.length;
+      const anyVideo = items.some((m) => m.type?.startsWith('video/'));
+      if (chosen.includes('yt')) problems.push('YouTube does not take carousels — untick YouTube or use a single video');
+      for (const p of ['ig', 'fb', 'li', 'tt'] as const) {
+        if (chosen.includes(p) && n > CAROUSEL_MAX[p]) problems.push(`${PLATFORM_NAME[p]} takes up to ${CAROUSEL_MAX[p]} slides in a carousel (this has ${n})`);
+      }
+      if (anyVideo) {
+        if (chosen.includes('fb')) problems.push('Facebook carousels take images only — remove the videos');
+        if (chosen.includes('li')) problems.push('LinkedIn carousels take images only — remove the videos');
+        if (chosen.includes('tt')) problems.push('TikTok carousels take photos only — remove the videos');
+      }
+    }
+    items.forEach((m, i) => {
+      const at = carousel ? `Slide ${i + 1}: ` : '';
+      const size = m.size ?? 0;
+      const type = (m.type ?? '').toLowerCase();
+      const isVid = type.startsWith('video/');
+      if (chosen.includes('ig')) {
+        if (isVid) {
+          if (!['video/mp4', 'video/quicktime'].includes(type)) problems.push(`${at}Instagram takes MP4 or MOV videos`);
+          if (size > IG.videoBytes) problems.push(`${at}Instagram videos must be under 300 MB`);
+        } else {
+          if (!['image/jpeg', 'image/jpg'].includes(type)) problems.push(`${at}Instagram takes JPEG images only`);
+          if (size > IG.imageBytes) problems.push(`${at}Instagram images must be under 8 MB`);
+          if (m.width && m.height) {
+            const r = m.width / m.height;
+            if (r < IG.minRatio - 0.005 || r > IG.maxRatio + 0.005) problems.push(`${at}Instagram needs a shape between 4:5 and 1.91:1 (this is ${m.width} × ${m.height})`);
+          }
         }
       }
-    }
-    if (chosen.includes('fb')) {
-      if (!video && !/^image\/(jpeg|jpg|png|gif|bmp|tiff|webp)$/.test(type)) problems.push('Facebook takes JPEG, PNG, GIF, BMP, TIFF or WebP images');
-      if (!video && size > FB.imageBytes) problems.push('Facebook images must be under 10 MB');
-      if (video && size > FB.videoBytes) problems.push('Facebook videos must be under 1 GB');
-    }
-    if (chosen.includes('tt')) {
-      if (video) {
-        if (!['video/mp4', 'video/quicktime', 'video/webm'].includes(type)) problems.push('TikTok takes MP4, MOV or WebM videos');
-        if (size > TT.videoBytes) problems.push('TikTok videos must be under 4 GB');
-      } else {
-        if (!['image/jpeg', 'image/jpg', 'image/webp'].includes(type)) problems.push('TikTok takes JPEG or WebP photos (not PNG) — save the design as JPEG');
-        if (size > TT.imageBytes) problems.push('TikTok photos must be under 20 MB');
+      if (chosen.includes('fb')) {
+        if (!isVid && !/^image\/(jpeg|jpg|png|gif|bmp|tiff|webp)$/.test(type)) problems.push(`${at}Facebook takes JPEG, PNG, GIF, BMP, TIFF or WebP images`);
+        if (!isVid && size > FB.imageBytes) problems.push(`${at}Facebook images must be under 10 MB`);
+        if (isVid && !carousel && size > FB.videoBytes) problems.push('Facebook videos must be under 1 GB');
       }
-    }
-    if (chosen.includes('li')) {
-      if (video) {
-        if (!['video/mp4'].includes(type)) problems.push('LinkedIn takes MP4 videos');
-        if (size > LI.videoBytes) problems.push('LinkedIn videos must be under 500 MB');
-      } else {
-        if (!['image/jpeg', 'image/jpg', 'image/png', 'image/gif'].includes(type)) problems.push('LinkedIn takes JPEG, PNG or GIF images');
-        if (size > LI.imageBytes) problems.push('LinkedIn images must be under 36 MB');
+      if (chosen.includes('tt')) {
+        if (isVid && !carousel) {
+          if (!['video/mp4', 'video/quicktime', 'video/webm'].includes(type)) problems.push('TikTok takes MP4, MOV or WebM videos');
+          if (size > TT.videoBytes) problems.push('TikTok videos must be under 4 GB');
+        } else if (!isVid) {
+          if (!['image/jpeg', 'image/jpg', 'image/webp'].includes(type)) problems.push(`${at}TikTok takes JPEG or WebP photos (not PNG) — save the design as JPEG`);
+          if (size > TT.imageBytes) problems.push(`${at}TikTok photos must be under 20 MB`);
+        }
       }
-    }
-    if (chosen.includes('yt')) {
-      if (!video) problems.push('YouTube needs a video, not an image');
-      else if (size > YT.videoBytes) problems.push('YouTube videos must be under 256 GB');
-    }
-    const dims = post.mediaWidth && post.mediaHeight ? ` · ${post.mediaWidth} × ${post.mediaHeight}` : '';
+      if (chosen.includes('li')) {
+        if (isVid && !carousel) {
+          if (!['video/mp4'].includes(type)) problems.push('LinkedIn takes MP4 videos');
+          if (size > LI.videoBytes) problems.push('LinkedIn videos must be under 500 MB');
+        } else if (!isVid) {
+          if (!['image/jpeg', 'image/jpg', 'image/png', 'image/gif'].includes(type)) problems.push(`${at}LinkedIn takes JPEG, PNG or GIF images`);
+          if (size > LI.imageBytes) problems.push(`${at}LinkedIn images must be under 36 MB`);
+        }
+      }
+      if (chosen.includes('yt') && !carousel) {
+        if (!isVid) problems.push('YouTube needs a video, not an image');
+        else if (size > YT.videoBytes) problems.push('YouTube videos must be under 256 GB');
+      }
+    });
+    const first = items[0];
+    const dims = !carousel && first.width && first.height ? ` · ${first.width} × ${first.height}` : '';
     out.push(
       problems.length
         ? { ok: false, title: 'Design fits the platforms', detail: problems.join('; ') }
-        : { ok: true, title: 'Design fits the platforms', detail: `${post.mediaName ?? 'Design'}${dims}` }
+        : { ok: true, title: 'Design fits the platforms', detail: carousel ? `Carousel · ${items.length} slides` : `${first.name ?? 'Design'}${dims}` }
     );
     // Meta and TikTok download the file from our storage, so it must be on a public https address.
     out.push(
-      /^https:\/\//i.test(post.mediaUrl)
-        ? { ok: true, title: 'Design is online', detail: 'The platforms can download the file' }
+      items.every((m) => /^https:\/\//i.test(m.url))
+        ? { ok: true, title: 'Design is online', detail: carousel ? 'The platforms can download every slide' : 'The platforms can download the file' }
         : { ok: false, title: 'Design is online', detail: 'The file is stored on this computer only — upload it on the live portal' }
     );
   }
@@ -406,6 +459,11 @@ function shapePost(p: PostRow & { logs?: { platform: string; result: string; per
     hashtags: p.hashtags,
     firstComment: p.firstComment,
     media: p.mediaUrl ? { url: p.mediaUrl, name: p.mediaName, type: p.mediaType, size: p.mediaSize, width: p.mediaWidth, height: p.mediaHeight } : null,
+    /** Carousel slides in order (2 or more), or null for a single-design post. */
+    mediaItems: (() => {
+      const items = mediaItemsOf(p);
+      return items.length >= 2 ? items : null;
+    })(),
     platforms: p.platforms,
     tiktok: tiktokSettings(p.tiktok),
     youtube: youtubeSettings(p.youtube, p.title),
@@ -549,6 +607,14 @@ export interface PostInput {
   attachmentId?: string | null;
   mediaWidth?: number | null;
   mediaHeight?: number | null;
+  /**
+   * Carousel: files from the task's Attachments tab, in slide order. Two or more
+   * make a carousel; one is a single design; null or [] clears the design.
+   * Takes the place of attachmentId when sent.
+   */
+  attachmentIds?: string[] | null;
+  /** Width/height of each file in attachmentIds (same order), measured in the browser. */
+  mediaDims?: ({ w?: number | null; h?: number | null } | null)[];
   platforms?: string[];
   scheduledAt?: string | null;
   timeZone?: string;
@@ -583,7 +649,9 @@ function clean(input: PostInput) {
     if (v === undefined) return undefined;
     if (typeof v !== 'string') throw ApiError.badRequest(`${label} must be text`);
     if (v.length > max) throw ApiError.badRequest(`${label} is too long (max ${max} characters)`);
-    return v;
+    // A half emoji (lone surrogate, e.g. text cut mid-emoji) makes the database
+    // call fail with a 500 — drop it so the rest of the text saves.
+    return v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
   };
   const dim = (v: unknown) => (v === undefined ? undefined : v === null ? null : Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 100_000 ? Math.round(Number(v)) : null);
   let scheduledAt: Date | null | undefined;
@@ -627,12 +695,64 @@ async function mediaFromAttachment(taskId: string, attachmentId: string) {
   return { mediaUrl: a.url, mediaName: a.fileName, mediaType: a.contentType, mediaSize: a.size };
 }
 
+const NO_MEDIA = { mediaUrl: null, mediaName: null, mediaType: null, mediaSize: null, mediaWidth: null, mediaHeight: null, mediaItems: Prisma.DbNull };
+type MediaData = {
+  mediaUrl: string | null;
+  mediaName: string | null;
+  mediaType: string | null;
+  mediaSize: number | null;
+  mediaWidth: number | null;
+  mediaHeight: number | null;
+  mediaItems: Prisma.InputJsonValue | typeof Prisma.DbNull;
+};
+
+const dimOf = (v: unknown) => (v == null ? null : Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 100_000 ? Math.round(Number(v)) : null);
+
+/**
+ * The design fields to save from the form: a carousel (attachmentIds), a single
+ * design (attachmentId), or nothing to change (undefined).
+ */
+async function mediaData(taskId: string, input: PostInput, c: ReturnType<typeof clean>): Promise<MediaData | undefined> {
+  if (input.attachmentIds !== undefined) {
+    if (input.attachmentIds === null) return NO_MEDIA;
+    if (!Array.isArray(input.attachmentIds) || input.attachmentIds.some((id) => typeof id !== 'string')) throw ApiError.badRequest('The designs must be a list of files');
+    const ids = [...new Set(input.attachmentIds)];
+    if (!ids.length) return NO_MEDIA;
+    if (ids.length > CAROUSEL_LIMIT) throw ApiError.badRequest(`A carousel can have up to ${CAROUSEL_LIMIT} slides`);
+    const dims = Array.isArray(input.mediaDims) ? input.mediaDims : [];
+    const items: MediaItem[] = [];
+    for (const id of ids) {
+      const m = await mediaFromAttachment(taskId, id);
+      const d = dims[input.attachmentIds.indexOf(id)];
+      items.push({ url: m.mediaUrl, name: m.mediaName, type: m.mediaType, size: m.mediaSize, width: dimOf(d?.w), height: dimOf(d?.h) });
+    }
+    const [first] = items;
+    return {
+      mediaUrl: first.url,
+      mediaName: first.name,
+      mediaType: first.type,
+      mediaSize: first.size,
+      mediaWidth: first.width,
+      mediaHeight: first.height,
+      mediaItems: items.length >= 2 ? (items as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+    };
+  }
+  if (input.attachmentId !== undefined) {
+    if (input.attachmentId === null) return NO_MEDIA;
+    return { ...(await mediaFromAttachment(taskId, input.attachmentId)), mediaWidth: c.mediaWidth ?? null, mediaHeight: c.mediaHeight ?? null, mediaItems: Prisma.DbNull };
+  }
+  return undefined;
+}
+
+/** What the client approved, design-wise: the file(s) in order. */
+const designKey = (urls: (string | null)[]) => JSON.stringify(urls);
+
 export async function createPost(customerId: string, taskId: string, actor: Actor, input: PostInput) {
   requireStaff(actor);
   await ensureCalendarTask(customerId, taskId);
   const c = clean(input);
   if (!c.title) throw ApiError.badRequest('Give the post a title');
-  const media = input.attachmentId ? await mediaFromAttachment(taskId, input.attachmentId) : {};
+  const media = (await mediaData(taskId, input, c)) ?? {};
   const post = await prisma.contentPost.create({
     data: {
       taskId,
@@ -642,8 +762,6 @@ export async function createPost(customerId: string, taskId: string, actor: Acto
       hashtags: c.hashtags ?? '',
       firstComment: c.firstComment ?? '',
       ...media,
-      mediaWidth: input.attachmentId ? c.mediaWidth ?? null : null,
-      mediaHeight: input.attachmentId ? c.mediaHeight ?? null : null,
       platforms: c.platforms ?? [],
       ...(c.tiktok ? { tiktok: tiktokJson(c.tiktok) } : {}),
       ...(c.youtube ? { youtube: jsonOrNull(c.youtube) } : {}),
@@ -669,10 +787,8 @@ export async function updatePost(customerId: string, taskId: string, postId: str
   if (c.caption !== undefined) data.caption = c.caption;
   if (c.hashtags !== undefined) data.hashtags = c.hashtags;
   if (c.firstComment !== undefined) data.firstComment = c.firstComment;
-  if (input.attachmentId !== undefined) {
-    if (input.attachmentId === null) Object.assign(data, { mediaUrl: null, mediaName: null, mediaType: null, mediaSize: null, mediaWidth: null, mediaHeight: null });
-    else Object.assign(data, await mediaFromAttachment(taskId, input.attachmentId), { mediaWidth: c.mediaWidth ?? null, mediaHeight: c.mediaHeight ?? null });
-  }
+  const media = await mediaData(taskId, input, c);
+  if (media) Object.assign(data, media);
   if (c.platforms !== undefined) data.platforms = c.platforms;
   // TikTok settings are how it is posted, not what the client approved — no re-approval needed.
   if (c.tiktok !== undefined) data.tiktok = tiktokJson(c.tiktok);
@@ -685,7 +801,9 @@ export async function updatePost(customerId: string, taskId: string, postId: str
     (c.caption !== undefined && c.caption !== post.caption) ||
     (c.hashtags !== undefined && c.hashtags !== post.hashtags) ||
     (c.firstComment !== undefined && c.firstComment !== post.firstComment) ||
-    (input.attachmentId !== undefined && (data.mediaUrl ?? null) !== post.mediaUrl);
+    (media !== undefined &&
+      designKey(media.mediaItems === Prisma.DbNull ? [media.mediaUrl] : (media.mediaItems as unknown as MediaItem[]).map((m) => m.url)) !==
+        designKey(post.mediaUrl ? mediaItemsOf(post).map((m) => m.url) : [null]));
   const items: Omit<ActivityItem, 'at'>[] = [];
   if (contentChanged && APPROVED_STATES.includes(post.status)) {
     data.status = 'DRAFT';
@@ -923,11 +1041,14 @@ async function runPublish(postId: string, trigger: string) {
   let ttExpired = false;
   const expiredExtra = new Set<string>();
   const done = new Set(post.logs.filter((l) => l.result === 'PUBLISHED').map((l) => l.platform));
+  const items = mediaItemsOf(post);
+  const carousel = items.length >= 2 ? items.map((m) => ({ url: m.url, type: m.type })) : undefined;
   const content: publish.PublishContent = {
     message: composeMessage(post),
     mediaUrl: post.mediaUrl,
     mediaType: post.mediaType,
     firstComment: post.firstComment,
+    carousel,
   };
   const errors: string[] = [];
   const notes: string[] = [];
@@ -946,12 +1067,14 @@ async function runPublish(postId: string, trigger: string) {
       } else if (p === 'tt') {
         if (!conns.tiktok) throw new Error('No TikTok account connected');
         if (!post.mediaUrl || !post.mediaType) throw new Error('TikTok needs an image or video');
+        if (carousel?.some((m) => m.type?.startsWith('video/'))) throw new Error('TikTok carousels take photos only');
         res = await tiktok.publish(await tiktok.accessToken(conns.tiktok), {
           caption: content.message,
           title: post.title,
           mediaUrl: post.mediaUrl,
           mediaType: post.mediaType,
           mediaSize: post.mediaSize,
+          photoUrls: carousel?.map((m) => m.url),
           settings: tiktokSettings(post.tiktok),
         });
         // TikTok has no "first comment" through its API.
@@ -960,6 +1083,7 @@ async function runPublish(postId: string, trigger: string) {
         const lc = conns.linkedin;
         const orgId = lc ? extra.selectedId(lc) : null;
         if (!lc || !orgId) throw new Error('No LinkedIn company Page connected');
+        if (carousel?.some((m) => m.type?.startsWith('video/'))) throw new Error('LinkedIn carousels take images only');
         res = await linkedin.publish(await linkedin.accessToken(lc), {
           orgId,
           text: content.message,
@@ -967,11 +1091,13 @@ async function runPublish(postId: string, trigger: string) {
           mediaUrl: post.mediaUrl,
           mediaType: post.mediaType,
           mediaSize: post.mediaSize,
+          imageUrls: carousel?.map((m) => m.url),
         });
         if (post.firstComment.trim()) res = { ...res, warning: 'The first comment was not added on LinkedIn (not available to apps)' };
       } else if (p === 'yt') {
         const yc = conns.youtube;
         if (!yc) throw new Error('No YouTube channel connected');
+        if (carousel) throw new Error('YouTube does not take carousels');
         if (!post.mediaUrl || !post.mediaType?.startsWith('video/')) throw new Error('YouTube needs a video');
         const y = youtubeSettings(post.youtube, post.title);
         const tags = (post.hashtags.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((t) => t.slice(1));
