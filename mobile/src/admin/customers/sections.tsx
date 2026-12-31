@@ -8,6 +8,7 @@ import { adminCustomersApi, businessTypesLabel, type AdminCustomer } from '../..
 import { countryLabel, fmtDate, formatAbn, formatAcn, money } from '../../lib/portal';
 import { Btn, Card, EmptyCard, ErrorBox, Loading, Muted, Pill, T, type PillKind } from '../../ui';
 import { colors } from '../../theme';
+import { AutoInvoiceCard } from './AutoInvoiceCard';
 import { ACCOUNT_STATUS, CardTitle, Detail, addressText, identifierLabel, num, statusOf } from './common';
 
 const phone = (n?: string | null) => n || null;
@@ -150,6 +151,7 @@ export function InvoicesSection({ c }: { c: AdminCustomer }) {
   const invoices = c.invoices ?? [];
   return (
     <View style={{ gap: 10 }}>
+      <AutoInvoiceCard c={c} />
       <Btn title="Create invoice" icon="add" onPress={() => nav.navigate('InvoiceForm', { clientId: c.clientId })} />
       {!invoices.length ? (
         <EmptyCard icon="receipt-outline" title="No invoices yet" body="Create an invoice for this customer." />

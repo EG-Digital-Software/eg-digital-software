@@ -155,6 +155,10 @@ export interface AdminCustomer {
   accountStatus: AccountStatus;
   accountStatusEffective?: AccountStatus;
   accountRenewedUntil?: string | null;
+  /** Per-customer "Auto invoice" switch (off by default = admins invoice by hand). */
+  autoInvoiceEnabled?: boolean;
+  /** First day automatic invoicing may bill from. */
+  autoInvoiceStartDate?: string | null;
   createdAt: string;
   addresses?: AdminAddress[];
   directors?: AdminDirector[];

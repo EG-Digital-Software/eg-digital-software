@@ -8,7 +8,7 @@ import { billingApi, paymentsApi, type AdminInvoice, type AdminInvoiceItem, type
 import { errorMessage } from '../../api/client';
 import { fmtDate, money } from '../../lib/portal';
 import { colors } from '../../theme';
-import { Btn, Card, ErrorBox, Eyebrow, KV, Loading, Muted, Pill, Screen, SectionHead, Sheet, SheetOption, T } from '../../ui';
+import { Btn, Card, ErrorBox, Eyebrow, KV, Loading, Muted, Pill, Screen, SectionHead, Sheet, SheetOption, T, Toggle } from '../../ui';
 import { INVOICE_STATUS, cap, customerLabel } from './shared';
 import { computeProration, daysOverdue, fmtDay, invoiceTermLabel } from './proration';
 import { printInvoice, shareInvoicePdf } from './invoicePdf';
@@ -54,6 +54,11 @@ export default function InvoiceDetailScreen() {
       setStatusSheet(false);
     },
     onError: (e) => Alert.alert('Could not change status', errorMessage(e)),
+  });
+  const setAuto = useMutation({
+    mutationFn: (body: { autoNextInvoice?: boolean; autoEmail?: boolean }) => billingApi.setAuto(id, body),
+    onSuccess: () => invalidate(),
+    onError: (e) => Alert.alert('Could not save', errorMessage(e)),
   });
   const remove = useMutation({
     mutationFn: () => billingApi.remove(id),
@@ -227,6 +232,36 @@ export default function InvoiceDetailScreen() {
         ]}
       />
 
+      {/* Per-invoice automation — a Manual Invoice never raises a next one. */}
+      {!inv.isManual ? (
+        <>
+          <SectionHead title="Next invoice" />
+          <Card>
+            <AutoRow
+              title="Generate the next invoice automatically"
+              body="When this is the customer's latest invoice and its next billing date arrives."
+              value={inv.autoNextInvoice ?? true}
+              disabled={setAuto.isPending}
+              onChange={(v) => setAuto.mutate({ autoNextInvoice: v })}
+            />
+            <AutoRow
+              title="Email it to the customer automatically"
+              body="Off: the next invoice is generated but you send it yourself."
+              value={inv.autoEmail ?? true}
+              disabled={setAuto.isPending}
+              onChange={(v) => setAuto.mutate({ autoEmail: v })}
+              divider
+            />
+            {!inv.customer?.autoInvoiceEnabled ? (
+              <Muted size={12.5} style={{ paddingHorizontal: 14, paddingBottom: 14, lineHeight: 18 }}>
+                Auto invoice is off for this customer, so nothing is generated or emailed automatically whatever these
+                say — turn it on from the customer's Invoices tab.
+              </Muted>
+            ) : null}
+          </Card>
+        </>
+      ) : null}
+
       <SectionHead title="Line items" />
       <Card>
         {(inv.items ?? []).length === 0 ? (
@@ -310,6 +345,45 @@ export default function InvoiceDetailScreen() {
         <PayLinkSheet inv={inv} onDone={() => setLinkSheet(false)} />
       </Sheet>
     </Screen>
+  );
+}
+
+function AutoRow({
+  title,
+  body,
+  value,
+  disabled,
+  onChange,
+  divider,
+}: {
+  title: string;
+  body: string;
+  value: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+  divider?: boolean;
+}) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        padding: 14,
+        borderTopWidth: divider ? 1 : 0,
+        borderTopColor: colors.line,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <T w="s" size={14}>
+          {title}
+        </T>
+        <Muted size={12} style={{ marginTop: 2, lineHeight: 17 }}>
+          {body}
+        </Muted>
+      </View>
+      <Toggle value={value} onChange={onChange} disabled={disabled} />
+    </View>
   );
 }
 

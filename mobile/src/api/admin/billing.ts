@@ -53,6 +53,8 @@ export interface BillingCustomerProduct {
 export interface BillingCustomer {
   id: string;
   clientId: string;
+  /** Per-customer "Auto invoice" switch (off by default). */
+  autoInvoiceEnabled?: boolean;
   companyName?: string | null;
   tradingAs?: string | null;
   contactPerson?: string | null;
@@ -141,6 +143,12 @@ export interface AdminInvoice {
   dueDate: string;
   term?: string | null;
   nextBillingDate?: string | null;
+  /** A one-off "Manual Invoice" — never raises a next invoice. */
+  isManual?: boolean;
+  /** Raise the next invoice automatically from this one (needs the customer's Auto invoice on). */
+  autoNextInvoice?: boolean;
+  /** Email the next automatic invoice to the client. */
+  autoEmail?: boolean;
   reference?: string | null;
   subtotal: string;
   tax: string;
@@ -294,6 +302,15 @@ export const billingApi = {
     request<AdminInvoice>(`/invoices/${id}/status`, { method: 'PUT', body: { status } }),
   send: (id: string) => api.post<{ recipients: string[] }>(`/invoices/${id}/send`),
   remove: (id: string) => api.del<{ id: string }>(`/invoices/${id}`),
+  /** Per-invoice switches: next invoice automatic / emailed. */
+  setAuto: (id: string, body: { autoNextInvoice?: boolean; autoEmail?: boolean }) =>
+    request<{ id: string; autoNextInvoice: boolean; autoEmail: boolean }>(`/invoices/${id}/auto`, { method: 'PUT', body }),
+  /** A customer's "Auto invoice" switch. startDate (YYYY-MM-DD) is required to turn it on. */
+  setCustomerAuto: (clientId: string, body: { enabled: boolean; startDate?: string }) =>
+    request<{ autoInvoiceEnabled: boolean; autoInvoiceStartDate: string | null }>(`/invoices/auto/customer/${clientId}`, {
+      method: 'PUT',
+      body,
+    }),
   summary: () => api.get<DashboardSummary>('/dashboard/summary'),
   /** Customers for the pickers (`status` = ACTIVE on the invoice form, as on the web). */
   customers: async (search?: string, status?: 'ACTIVE') =>
