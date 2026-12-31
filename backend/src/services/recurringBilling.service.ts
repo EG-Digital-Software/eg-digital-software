@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { logger } from '../config/logger.js';
+import { env } from '../config/env.js';
 import { createInvoice, sendInvoiceEmail } from './invoice.service.js';
 import { periodFactor } from '../utils/money.js';
 import { customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
@@ -217,6 +218,8 @@ async function billGroup(group: CpWithRels[], asOf: Date, standingAllows: boolea
  * the cursor advances so nothing is billed twice.
  */
 export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ groups: number; invoices: number }> {
+  // Automatic invoicing is off: bill nothing and leave every cursor as it is.
+  if (!env.AUTO_INVOICING_ENABLED) return { groups: 0, invoices: 0 };
   const due = await prisma.customerProduct.findMany({
     where: {
       advancePayment: true,
@@ -252,6 +255,8 @@ export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ grou
  * instead of waiting for the nightly run. Best-effort; never throws.
  */
 export async function billCustomerNow(customerId: string): Promise<void> {
+  // Automatic invoicing is off: the admin raises the first invoice manually.
+  if (!env.AUTO_INVOICING_ENABLED) return;
   try {
     const due = await prisma.customerProduct.findMany({
       where: {

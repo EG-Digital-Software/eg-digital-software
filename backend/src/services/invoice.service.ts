@@ -1332,6 +1332,9 @@ export async function runInvoiceRollover(
   const today = new Date(asOf);
   today.setHours(23, 59, 59, 999);
   const raised: RolloverInvoice[] = [];
+  // Automatic invoicing is off: raise nothing and leave billedThrough as it is.
+  // A dry run only reports, so it still works.
+  if (!env.AUTO_INVOICING_ENABLED && !opts.dryRun) return raised;
 
   // Manual invoices are one-offs outside the monthly cycle: their billing date
   // never raises a follow-up, so the cycle runs off the latest regular invoice.
