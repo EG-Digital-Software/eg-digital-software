@@ -54,7 +54,8 @@ export function startScheduler() {
   });
 
   // Automatic invoicing is switched off (AUTO_INVOICING_ENABLED) — admins raise
-  // and send invoices manually, so neither billing job is registered.
+  // and send invoices manually, so neither billing job is registered. When it is
+  // on, periods before AUTO_INVOICING_START_DATE are never billed.
   if (env.AUTO_INVOICING_ENABLED) {
     // Daily advance recurring billing at 06:00 — generates & emails invoices for
     // licence groups whose next billing period has started (monthly on the 1st;

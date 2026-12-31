@@ -1,10 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { logger } from '../config/logger.js';
-import { env } from '../config/env.js';
 import { createInvoice, sendInvoiceEmail } from './invoice.service.js';
 import { periodFactor } from '../utils/money.js';
-import { customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
+import { autoInvoicingStartDate, customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
 
 /**
  * Advance recurring billing.
@@ -96,7 +95,12 @@ function groupKey(cp: CpWithRels): string {
  * Generate every due advance invoice for one licence group, catching up any
  * missed periods (one invoice per period). Returns the number of invoices made.
  */
-async function billGroup(group: CpWithRels[], asOf: Date, standingAllows: boolean): Promise<number> {
+async function billGroup(
+  group: CpWithRels[],
+  asOf: Date,
+  standingAllows: boolean,
+  resumeFrom: Date
+): Promise<number> {
   let made = 0;
   // The whole group shares nextInvoiceDate/term (mirrored on assignment). The
   // cursor alone decides whether this group recurs — the term is just the payment
@@ -124,7 +128,9 @@ async function billGroup(group: CpWithRels[], asOf: Date, standingAllows: boolea
       break;
     }
     const period = computePeriod(cursor);
-    if (paused) {
+    // Periods before automatic invoicing resumed (AUTO_INVOICING_START_DATE)
+    // were handled manually while it was off — pass them unbilled too.
+    if (paused || period.start < resumeFrom) {
       // Let the period pass unbilled, so nothing piles up to catch up on later.
       cursor = period.nextStart;
       continue;
@@ -219,7 +225,8 @@ async function billGroup(group: CpWithRels[], asOf: Date, standingAllows: boolea
  */
 export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ groups: number; invoices: number }> {
   // Automatic invoicing is off: bill nothing and leave every cursor as it is.
-  if (!env.AUTO_INVOICING_ENABLED) return { groups: 0, invoices: 0 };
+  const resumeFrom = autoInvoicingStartDate();
+  if (!resumeFrom) return { groups: 0, invoices: 0 };
   const due = await prisma.customerProduct.findMany({
     where: {
       advancePayment: true,
@@ -240,7 +247,7 @@ export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ grou
   let invoices = 0;
   for (const group of groups.values()) {
     try {
-      invoices += await billGroup(group, asOf, allowed.has(group[0].customerId));
+      invoices += await billGroup(group, asOf, allowed.has(group[0].customerId), resumeFrom);
     } catch (err) {
       logger.error({ err, group: groupKey(group[0]) }, 'Advance billing failed for a licence group');
     }
@@ -256,7 +263,8 @@ export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ grou
  */
 export async function billCustomerNow(customerId: string): Promise<void> {
   // Automatic invoicing is off: the admin raises the first invoice manually.
-  if (!env.AUTO_INVOICING_ENABLED) return;
+  const resumeFrom = autoInvoicingStartDate();
+  if (!resumeFrom) return;
   try {
     const due = await prisma.customerProduct.findMany({
       where: {
@@ -274,7 +282,7 @@ export async function billCustomerNow(customerId: string): Promise<void> {
     }
     const allowed = await customersAllowedAutoInvoice([customerId]);
     for (const group of groups.values()) {
-      await billGroup(group, new Date(), allowed.has(customerId));
+      await billGroup(group, new Date(), allowed.has(customerId), resumeFrom);
     }
   } catch (err) {
     logger.error({ err, customerId }, 'Immediate advance billing failed');

@@ -16,7 +16,7 @@ import { getOrganisationSettings, getPublicPaymentSettings } from './settings.se
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { liftOverdueSuspension } from './overdueSuspension.service.js';
-import { customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
+import { autoInvoicingStartDate, customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
 
 interface ListParams extends PageQuery {
   search?: string;
@@ -1333,8 +1333,10 @@ export async function runInvoiceRollover(
   today.setHours(23, 59, 59, 999);
   const raised: RolloverInvoice[] = [];
   // Automatic invoicing is off: raise nothing and leave billedThrough as it is.
-  // A dry run only reports, so it still works.
-  if (!env.AUTO_INVOICING_ENABLED && !opts.dryRun) return raised;
+  // A dry run only reports, so it still works (from today when switched off).
+  const resumeFrom = autoInvoicingStartDate();
+  if (!resumeFrom && !opts.dryRun) return raised;
+  const billFrom = resumeFrom ?? new Date(new Date(asOf).setHours(0, 0, 0, 0));
 
   // Manual invoices are one-offs outside the monthly cycle: their billing date
   // never raises a follow-up, so the cycle runs off the latest regular invoice.
@@ -1386,6 +1388,11 @@ export async function runInvoiceRollover(
       // Never roll back over a period an earlier run already billed.
       let cursor = prev.customer.billedThrough;
       if (cursor && cursor > start) start = cursor;
+      // Periods before automatic invoicing resumed (AUTO_INVOICING_START_DATE)
+      // were handled manually while it was off — skip past them unbilled, so
+      // nothing missed is caught up. Recomputed each run; billedThrough moves
+      // only when a period is actually billed below.
+      for (let guard = 0; guard < 240 && start < billFrom; guard++) start = defaultNextBillingDate(start);
       // Capped so a bad date can never spin forever.
       for (let guard = 0; guard < 12 && start <= today; guard++) {
         const end = defaultNextBillingDate(start);
