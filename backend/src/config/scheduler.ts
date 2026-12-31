@@ -53,28 +53,21 @@ export function startScheduler() {
     runTokenCleanup().catch((err) => logger.error({ err }, 'Token cleanup failed'));
   });
 
-  // Automatic invoicing is switched off (AUTO_INVOICING_ENABLED) — admins raise
-  // and send invoices manually, so neither billing job is registered. When it is
-  // on, periods before AUTO_INVOICING_START_DATE are never billed.
-  if (env.AUTO_INVOICING_ENABLED) {
-    // Daily advance recurring billing at 06:00 — generates & emails invoices for
-    // licence groups whose next billing period has started (monthly on the 1st;
-    // other terms on their own cycle). Idempotent, so a missed day catches up.
-    cron.schedule('0 6 * * *', () => {
-      logger.info('⏰ Running daily advance billing');
-      runAdvanceBilling().catch((err) => logger.error({ err }, 'Advance billing job failed'));
-    });
+  // Daily advance recurring billing at 06:00 — generates & emails invoices for
+  // licence groups whose billing period has started, for customers whose "Auto
+  // invoice" switch is on (off by default; admins invoice by hand otherwise).
+  cron.schedule('0 6 * * *', () => {
+    logger.info('⏰ Running daily advance billing');
+    runAdvanceBilling().catch((err) => logger.error({ err }, 'Advance billing job failed'));
+  });
 
-    // Daily invoice rollover at 06:15, after advance billing: when the next
-    // billing date on a customer's latest invoice arrives, raise and email the
-    // next period's invoice. Idempotent, so a missed day catches up.
-    cron.schedule('15 6 * * *', () => {
-      logger.info('⏰ Running daily invoice rollover');
-      runInvoiceRollover().catch((err) => logger.error({ err }, 'Invoice rollover job failed'));
-    });
-  } else {
-    logger.warn('Automatic invoicing disabled (AUTO_INVOICING_ENABLED=false) — invoices are raised manually');
-  }
+  // Daily invoice rollover at 06:15, after advance billing: when the next
+  // billing date on a customer's latest invoice arrives, raise (and email) the
+  // next period's invoice — again only for customers switched on.
+  cron.schedule('15 6 * * *', () => {
+    logger.info('⏰ Running daily invoice rollover');
+    runInvoiceRollover().catch((err) => logger.error({ err }, 'Invoice rollover job failed'));
+  });
 
   // Content Calendar auto-publish: every minute, publish approved posts whose
   // scheduled time has come (only on tasks with auto-publish on). A run still
@@ -91,8 +84,6 @@ export function startScheduler() {
   });
 
   logger.info(
-    `Scheduler started — content auto-publish every minute, token cleanup 03:00, ${
-      env.AUTO_INVOICING_ENABLED ? 'advance billing 06:00, invoice rollover 06:15, ' : ''
-    }invoice overdue sweep 07:30, licence reminders 08:00`
+    'Scheduler started — content auto-publish every minute, token cleanup 03:00, advance billing 06:00, invoice rollover 06:15, invoice overdue sweep 07:30, licence reminders 08:00'
   );
 }

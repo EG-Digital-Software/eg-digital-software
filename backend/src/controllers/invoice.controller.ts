@@ -102,3 +102,39 @@ export const getPublic = asyncHandler(async (req: Request, res: Response) => {
   const invoice = await invoiceService.getPublicInvoice(req.params.id);
   return ok(res, invoice);
 });
+
+/** Per-customer "Auto invoice" switch. Body: { enabled, startDate? (YYYY-MM-DD) }. */
+export const setCustomerAutoInvoice = asyncHandler(async (req: Request, res: Response) => {
+  const { before, customer } = await invoiceService.setCustomerAutoInvoice(req.params.clientId, req.body);
+  logActivity({
+    userId: req.user?.sub,
+    userType: req.user?.role,
+    action: ActivityAction.CUSTOMER_UPDATED,
+    entityType: 'Customer',
+    entityId: customer.id,
+    metadata: {
+      autoInvoiceFrom: before.autoInvoiceEnabled,
+      autoInvoiceTo: customer.autoInvoiceEnabled,
+      autoInvoiceStartDate: customer.autoInvoiceStartDate?.toISOString() ?? null,
+    },
+  });
+  return ok(res, customer, customer.autoInvoiceEnabled ? 'Auto invoice turned on' : 'Auto invoice turned off');
+});
+
+/** Per-invoice switches. Body: { autoNextInvoice?, autoEmail? }. */
+export const setAuto = asyncHandler(async (req: Request, res: Response) => {
+  const invoice = await invoiceService.setInvoiceAuto(req.params.id, req.body);
+  logActivity({
+    userId: req.user?.sub,
+    userType: req.user?.role,
+    action: ActivityAction.INVOICE_UPDATED,
+    entityType: 'Invoice',
+    entityId: invoice.id,
+    metadata: {
+      invoiceNumber: invoice.invoiceNumber,
+      autoNextInvoice: invoice.autoNextInvoice,
+      autoEmail: invoice.autoEmail,
+    },
+  });
+  return ok(res, invoice, 'Invoice automation updated');
+});

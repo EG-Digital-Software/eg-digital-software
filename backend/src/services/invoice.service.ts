@@ -16,7 +16,7 @@ import { getOrganisationSettings, getPublicPaymentSettings } from './settings.se
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { liftOverdueSuspension } from './overdueSuspension.service.js';
-import { autoInvoicingStartDate, customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
+import { customerAutoInvoiceFrom, customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
 
 interface ListParams extends PageQuery {
   search?: string;
@@ -264,6 +264,9 @@ type CreateInput = {
   /** A one-off "Manual Invoice": bills invoice date → billing date and never
    *  drives the advance-billing rollover (see runInvoiceRollover). */
   isManual?: boolean;
+  /** Per-invoice switch: email the next automatic invoice (default on). An
+   *  automatic invoice carries its predecessor's value. */
+  autoEmail?: boolean;
   items: Array<{
     productId?: string;
     sku?: string;
@@ -479,6 +482,7 @@ export async function createInvoice(input: CreateInput) {
         term: input.term,
         nextBillingDate,
         isManual: input.isManual ?? false,
+        autoEmail: input.autoEmail ?? true,
         customDays: input.customDays,
         reference,
         subtotal: totals.subtotal,
@@ -855,6 +859,58 @@ export async function updateInvoice(id: string, input: UpdateInput) {
       },
       customer: { include: { addresses: true } },
     },
+  });
+}
+
+/** Local midnight for a YYYY-MM-DD string, or null when it is not a real date. */
+function parseYmd(v: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null;
+}
+
+/**
+ * The customer's "Auto invoice" switch (off by default). On, with a start date:
+ * the daily jobs raise and email their invoices from that date — only ever the
+ * period in progress, never missed months. Off: admins invoice by hand. Only
+ * these two columns are written; the start date is kept when switching off.
+ */
+export async function setCustomerAutoInvoice(clientId: string, input: { enabled: boolean; startDate?: string }) {
+  const customer = await prisma.customer.findUnique({
+    where: { clientId },
+    select: { id: true, autoInvoiceEnabled: true, autoInvoiceStartDate: true },
+  });
+  if (!customer) throw ApiError.notFound('Customer not found');
+  let startDate: Date | undefined;
+  if (input.startDate) {
+    const d = parseYmd(input.startDate);
+    if (!d) throw ApiError.badRequest('Enter a valid start date');
+    startDate = d;
+  }
+  if (input.enabled && !startDate) throw ApiError.badRequest('Choose the date automatic invoicing starts from');
+  const updated = await prisma.customer.update({
+    where: { id: customer.id },
+    data: { autoInvoiceEnabled: input.enabled, ...(startDate ? { autoInvoiceStartDate: startDate } : {}) },
+    select: { id: true, clientId: true, autoInvoiceEnabled: true, autoInvoiceStartDate: true },
+  });
+  return { before: customer, customer: updated };
+}
+
+/** Per-invoice switches: raise the next invoice automatically, and email it. */
+export async function setInvoiceAuto(id: string, input: { autoNextInvoice?: boolean; autoEmail?: boolean }) {
+  const existing = await prisma.invoice.findUnique({ where: { id }, select: { id: true, isManual: true } });
+  if (!existing) throw ApiError.notFound('Invoice not found');
+  if (existing.isManual) {
+    throw ApiError.badRequest('A Manual Invoice never raises a next invoice automatically');
+  }
+  return prisma.invoice.update({
+    where: { id },
+    data: {
+      ...(input.autoNextInvoice !== undefined ? { autoNextInvoice: input.autoNextInvoice } : {}),
+      ...(input.autoEmail !== undefined ? { autoEmail: input.autoEmail } : {}),
+    },
+    select: { id: true, invoiceNumber: true, customerId: true, autoNextInvoice: true, autoEmail: true },
   });
 }
 
@@ -1317,12 +1373,16 @@ const ymd = (d: Date) =>
  * customer's latest invoice arrives, raise the next period's invoice — dated
  * that day, running to the 1st of the following month — billing every licence
  * group that is billable for the period (see billableGroups), priced for it.
- * The new invoice is sent and emailed to the client. Earlier invoices, paid or
- * not, are never changed or removed.
+ * The new invoice is sent and emailed to the client (unless the previous
+ * invoice's "email" switch is off). Earlier invoices, paid or not, are never
+ * changed or removed.
+ *
+ * Only customers whose "Auto invoice" switch is on, from their start date, and
+ * only when their latest invoice's "next invoice automatic" switch is on. Only
+ * the period in progress is billed — missed periods are never caught up.
  *
  * Safe to re-run: a customer's latest invoice moves forward with each one
- * raised, so a period is only ever billed once, and a lapsed run catches up
- * one period at a time. A customer with nothing billable for a period gets no
+ * raised, so a period is only ever billed once. A customer with nothing billable for a period gets no
  * invoice. With `dryRun`, nothing is written — it reports what would be raised.
  */
 export async function runInvoiceRollover(
@@ -1332,11 +1392,8 @@ export async function runInvoiceRollover(
   const today = new Date(asOf);
   today.setHours(23, 59, 59, 999);
   const raised: RolloverInvoice[] = [];
-  // Automatic invoicing is off: raise nothing and leave billedThrough as it is.
-  // A dry run only reports, so it still works (from today when switched off).
-  const resumeFrom = autoInvoicingStartDate();
-  if (!resumeFrom && !opts.dryRun) return raised;
-  const billFrom = resumeFrom ?? new Date(new Date(asOf).setHours(0, 0, 0, 0));
+  const todayStart = new Date(asOf);
+  todayStart.setHours(0, 0, 0, 0);
 
   // Manual invoices are one-offs outside the monthly cycle: their billing date
   // never raises a follow-up, so the cycle runs off the latest regular invoice.
@@ -1350,7 +1407,17 @@ export async function runInvoiceRollover(
       nextBillingDate: true,
       term: true,
       customerId: true,
-      customer: { select: { clientId: true, billedThrough: true, autoInvoicePausedAt: true } },
+      autoNextInvoice: true,
+      autoEmail: true,
+      customer: {
+        select: {
+          clientId: true,
+          billedThrough: true,
+          autoInvoicePausedAt: true,
+          autoInvoiceEnabled: true,
+          autoInvoiceStartDate: true,
+        },
+      },
     },
   });
 
@@ -1358,6 +1425,12 @@ export async function runInvoiceRollover(
   const allowed = await customersAllowedAutoInvoice(latest.map((p) => p.customerId));
 
   for (const prev of latest) {
+    // Per-customer "Auto invoice" switch (off by default): while it is off, or
+    // on without a start date, nothing is raised and billedThrough is untouched.
+    const billFrom = customerAutoInvoiceFrom(prev.customer);
+    if (!billFrom) continue;
+    // Per-invoice switch on the latest invoice: "next invoice automatic" off.
+    if (!prev.autoNextInvoice) continue;
     // Their latest invoice was deleted — wait for an admin to raise the next one.
     if (prev.customer.autoInvoicePausedAt) continue;
     if (!allowed.has(prev.customerId)) {
@@ -1388,11 +1461,17 @@ export async function runInvoiceRollover(
       // Never roll back over a period an earlier run already billed.
       let cursor = prev.customer.billedThrough;
       if (cursor && cursor > start) start = cursor;
-      // Periods before automatic invoicing resumed (AUTO_INVOICING_START_DATE)
-      // were handled manually while it was off — skip past them unbilled, so
-      // nothing missed is caught up. Recomputed each run; billedThrough moves
-      // only when a period is actually billed below.
-      for (let guard = 0; guard < 240 && start < billFrom; guard++) start = defaultNextBillingDate(start);
+      // Only the period in progress is ever billed: periods before the
+      // customer's auto-invoice start date, and periods that have already
+      // ended, were handled by hand — skip past them unbilled, never catching
+      // them up. Recomputed each run; billedThrough moves only when a period is
+      // actually billed below.
+      for (
+        let guard = 0;
+        guard < 240 && (start < billFrom || defaultNextBillingDate(start) <= todayStart);
+        guard++
+      )
+        start = defaultNextBillingDate(start);
       // Capped so a bad date can never spin forever.
       for (let guard = 0; guard < 12 && start <= today; guard++) {
         const end = defaultNextBillingDate(start);
@@ -1448,6 +1527,7 @@ export async function runInvoiceRollover(
             discount: 0,
             status: 'SENT',
             auto: true,
+            autoEmail: prev.autoEmail,
             notes: `Advance billing — ${ymd(start)} to ${ymd(periodEnd)}`,
             items,
           });
@@ -1462,12 +1542,15 @@ export async function runInvoiceRollover(
         cursor = end;
         entry.invoiceNumber = invoice.invoiceNumber;
         raised.push(entry);
-        // Best-effort: the invoice exists and is payable in the portal even if
-        // the email fails.
-        try {
-          await sendInvoiceEmail(invoice.id);
-        } catch (err) {
-          logger.warn({ err, invoiceId: invoice.id }, 'Rollover invoice email failed (invoice kept)');
+        // Emailed unless the previous invoice's "email" switch is off (then the
+        // admin sends it by hand). Best-effort: the invoice exists and is
+        // payable in the portal even if the email fails.
+        if (prev.autoEmail) {
+          try {
+            await sendInvoiceEmail(invoice.id);
+          } catch (err) {
+            logger.warn({ err, invoiceId: invoice.id }, 'Rollover invoice email failed (invoice kept)');
+          }
         }
         from = invoice.invoiceNumber;
         start = end;

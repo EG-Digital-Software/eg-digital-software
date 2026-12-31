@@ -96,3 +96,28 @@ export const listInvoiceQuerySchema = z.object({
   // admin can review and manage each client's invoices together.
   sort: z.enum(['client']).optional().or(z.literal('')),
 });
+
+/** Per-customer "Auto invoice" switch. Turning it on needs a start date. */
+export const customerAutoInvoiceSchema = z
+  .object({
+    enabled: z.boolean(),
+    // YYYY-MM-DD — the first day automatic invoicing may bill from.
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date must be YYYY-MM-DD')
+      .optional(),
+  })
+  .refine((v) => !v.enabled || !!v.startDate, {
+    message: 'Choose the date automatic invoicing starts from',
+    path: ['startDate'],
+  });
+
+/** Per-invoice switches: raise the next invoice automatically / email it. */
+export const invoiceAutoSchema = z
+  .object({
+    autoNextInvoice: z.boolean().optional(),
+    autoEmail: z.boolean().optional(),
+  })
+  .refine((v) => v.autoNextInvoice !== undefined || v.autoEmail !== undefined, {
+    message: 'Nothing to change',
+  });

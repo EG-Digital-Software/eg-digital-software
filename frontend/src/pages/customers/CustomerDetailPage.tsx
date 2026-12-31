@@ -37,6 +37,7 @@ import { AgreementViewDialog } from '@/components/shared/AgreementViewDialog';
 import { RenewAccountDialog } from './RenewAccountDialog';
 import { SuspendAccountDialog } from './SuspendAccountDialog';
 import { AccountHistoryTab } from './AccountHistoryTab';
+import { AutoInvoiceCard } from './AutoInvoiceCard';
 import { adminTaskApi } from '@/api/tasks';
 import { TaskBoard } from '@/components/tasks/TaskBoard';
 import { apiErrorMessage } from '@/api/client';
@@ -998,6 +999,7 @@ export default function CustomerDetailPage() {
                 </div>
               )}
             </div>
+            <AutoInvoiceCard customer={c} canEdit={canInvoice} />
             {!c.invoices?.length ? (
               <div className="p-6">
                 <EmptyState

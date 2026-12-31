@@ -191,6 +191,10 @@ export interface Customer {
   accountStatusEffective?: AccountStatus;
   /** Admin renewal end — the account reads as ACTIVE until then. */
   accountRenewedUntil?: string | null;
+  /** Per-customer "Auto invoice" switch (off by default = admins invoice by hand). */
+  autoInvoiceEnabled?: boolean;
+  /** First day automatic invoicing may bill from. */
+  autoInvoiceStartDate?: string | null;
   /** Reason the admin gave for the current suspension (only while SUSPENDED). */
   suspendReason?: string | null;
   /** True when the suspension is the automatic overdue-payment one — Invoices stay open then. */
@@ -371,6 +375,11 @@ export interface Invoice {
   /** Raised with "Manual Invoice": bills invoice date → billing date (both
    *  inclusive) and never starts the monthly auto-invoicing. */
   isManual?: boolean;
+  /** Raise the next invoice automatically from this one (needs the customer's
+   *  Auto invoice switch on). */
+  autoNextInvoice?: boolean;
+  /** Email the next automatic invoice to the client. */
+  autoEmail?: boolean;
   reference?: string | null;
   subtotal: string;
   tax: string;

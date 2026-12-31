@@ -3,7 +3,11 @@ import { prisma } from '../config/prisma.js';
 import { logger } from '../config/logger.js';
 import { createInvoice, sendInvoiceEmail } from './invoice.service.js';
 import { periodFactor } from '../utils/money.js';
-import { autoInvoicingStartDate, customersAllowedAutoInvoice } from './autoInvoiceEligibility.js';
+import {
+  customerAutoInvoiceFrom,
+  customersAllowedAutoInvoice,
+  latestInvoiceSwitches,
+} from './autoInvoiceEligibility.js';
 
 /**
  * Advance recurring billing.
@@ -92,15 +96,12 @@ function groupKey(cp: CpWithRels): string {
 }
 
 /**
- * Generate every due advance invoice for one licence group, catching up any
- * missed periods (one invoice per period). Returns the number of invoices made.
+ * Generate the due advance invoice for one licence group. Only the billing
+ * period in progress is ever billed: earlier periods (missed while the
+ * customer's "Auto invoice" switch was off, or while the job did not run) pass
+ * unbilled and are never caught up. Returns the number of invoices made.
  */
-async function billGroup(
-  group: CpWithRels[],
-  asOf: Date,
-  standingAllows: boolean,
-  resumeFrom: Date
-): Promise<number> {
+async function billGroup(group: CpWithRels[], asOf: Date, standingAllows: boolean): Promise<number> {
   let made = 0;
   // The whole group shares nextInvoiceDate/term (mirrored on assignment). The
   // cursor alone decides whether this group recurs — the term is just the payment
@@ -109,6 +110,15 @@ async function billGroup(
   const term = group[0]?.invoicingTerm ?? null;
   const clientId = group[0]?.customer.clientId;
   if (!cursor || !clientId) return 0;
+  // Per-customer "Auto invoice" switch (off by default): while it is off, or on
+  // without a start date, nothing is billed and the cursor is left untouched.
+  const resumeFrom = customerAutoInvoiceFrom(group[0].customer);
+  if (!resumeFrom) return 0;
+  // Per-invoice switches on the customer's latest invoice: "next invoice
+  // automatic" off → nothing is raised (cursor untouched); "email" off → it is
+  // raised but the admin sends it by hand.
+  const switches = await latestInvoiceSwitches(group[0].customerId);
+  if (!switches.autoNextInvoice) return 0;
   // The customer's latest invoice was deleted, so automatic invoicing is paused
   // until an admin raises their next invoice (see Customer.autoInvoicePausedAt).
   // A Dormant or Suspended account gets no automatic invoices either (see
@@ -120,17 +130,19 @@ async function billGroup(
   // Stop once the period start passes the licence expiry, if any.
   const expiry = group[0]?.expiryDate ? startOfDay(group[0].expiryDate) : null;
 
-  // Catch-up loop: bill each period whose start is on/before today. Capped so a
-  // bad date can never spin forever.
+  const todayStart = startOfDay(asOf);
+  // Walk the cursor up to the period in progress, billing only that one. Capped
+  // so a bad date can never spin forever.
   for (let guard = 0; guard < 60 && cursor && startOfDay(cursor) <= today; guard++) {
     if (expiry && startOfDay(cursor) > expiry) {
       cursor = null;
       break;
     }
     const period = computePeriod(cursor);
-    // Periods before automatic invoicing resumed (AUTO_INVOICING_START_DATE)
-    // were handled manually while it was off — pass them unbilled too.
-    if (paused || period.start < resumeFrom) {
+    // Periods before the customer's auto-invoice start date, and periods that
+    // have already ended, were handled by hand — pass them unbilled, never
+    // catching them up.
+    if (paused || period.start < resumeFrom || period.nextStart <= todayStart) {
       // Let the period pass unbilled, so nothing piles up to catch up on later.
       cursor = period.nextStart;
       continue;
@@ -185,6 +197,7 @@ async function billGroup(
         discount: 0,
         status: 'SENT',
         auto: true,
+        autoEmail: switches.autoEmail,
         notes: `Advance billing — ${fmtDay(period.start)} to ${fmtDay(period.end)}`,
         items,
       });
@@ -198,12 +211,15 @@ async function billGroup(
     }
     made++;
 
-    // Email the client (best-effort — the invoice already exists and is payable
-    // in the portal even if delivery fails).
-    try {
-      await sendInvoiceEmail(invoice.id);
-    } catch (err) {
-      logger.warn({ err, invoiceId: invoice.id }, 'Advance invoice email failed (invoice kept)');
+    // Email the client unless the latest invoice's "email" switch is off
+    // (best-effort — the invoice already exists and is payable in the portal
+    // even if delivery fails).
+    if (switches.autoEmail) {
+      try {
+        await sendInvoiceEmail(invoice.id);
+      } catch (err) {
+        logger.warn({ err, invoiceId: invoice.id }, 'Advance invoice email failed (invoice kept)');
+      }
     }
 
     cursor = period.nextStart;
@@ -220,15 +236,15 @@ async function billGroup(
 
 /**
  * Daily job: generate advance invoices for every licence group that is due.
- * Safe to run repeatedly — only periods whose start has arrived are billed, and
- * the cursor advances so nothing is billed twice.
+ * Only customers whose "Auto invoice" switch is on, and only the period in
+ * progress. Safe to run repeatedly — the cursor advances so nothing is billed
+ * twice.
  */
 export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ groups: number; invoices: number }> {
-  // Automatic invoicing is off: bill nothing and leave every cursor as it is.
-  const resumeFrom = autoInvoicingStartDate();
-  if (!resumeFrom) return { groups: 0, invoices: 0 };
   const due = await prisma.customerProduct.findMany({
     where: {
+      // Only customers whose "Auto invoice" switch is on.
+      customer: { autoInvoiceEnabled: true },
       advancePayment: true,
       status: 'ACTIVE',
       nextInvoiceDate: { not: null, lte: endOfDay(asOf) },
@@ -247,7 +263,7 @@ export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ grou
   let invoices = 0;
   for (const group of groups.values()) {
     try {
-      invoices += await billGroup(group, asOf, allowed.has(group[0].customerId), resumeFrom);
+      invoices += await billGroup(group, asOf, allowed.has(group[0].customerId));
     } catch (err) {
       logger.error({ err, group: groupKey(group[0]) }, 'Advance billing failed for a licence group');
     }
@@ -262,13 +278,13 @@ export async function runAdvanceBilling(asOf: Date = new Date()): Promise<{ grou
  * instead of waiting for the nightly run. Best-effort; never throws.
  */
 export async function billCustomerNow(customerId: string): Promise<void> {
-  // Automatic invoicing is off: the admin raises the first invoice manually.
-  const resumeFrom = autoInvoicingStartDate();
-  if (!resumeFrom) return;
   try {
     const due = await prisma.customerProduct.findMany({
       where: {
         customerId,
+        // Only when the customer's "Auto invoice" switch is on — otherwise the
+        // admin raises the first invoice by hand.
+        customer: { autoInvoiceEnabled: true },
         advancePayment: true,
         status: 'ACTIVE',
         nextInvoiceDate: { not: null, lte: endOfDay(new Date()) },
@@ -282,7 +298,7 @@ export async function billCustomerNow(customerId: string): Promise<void> {
     }
     const allowed = await customersAllowedAutoInvoice([customerId]);
     for (const group of groups.values()) {
-      await billGroup(group, new Date(), allowed.has(customerId), resumeFrom);
+      await billGroup(group, new Date(), allowed.has(customerId));
     }
   } catch (err) {
     logger.error({ err, customerId }, 'Immediate advance billing failed');

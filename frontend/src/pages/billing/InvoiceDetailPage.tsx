@@ -64,6 +64,38 @@ function Detail({ label, value }: { label: string; value?: React.ReactNode }) {
   );
 }
 
+function AutoSwitch({
+  label,
+  description,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: disabled ? 'default' : 'pointer' }}>
+      <input
+        type="checkbox"
+        className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>
+        <span style={{ display: 'block', fontSize: 14, fontWeight: 500 }}>{label}</span>
+        <span className="muted" style={{ display: 'block', fontSize: 12.5 }}>
+          {description}
+        </span>
+      </span>
+    </label>
+  );
+}
+
 export default function InvoiceDetailPage() {
   const { id } = useParams();
   const qc = useQueryClient();
@@ -88,6 +120,15 @@ export default function InvoiceDetailPage() {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       toast.success(`Invoice sent to ${res.recipients.join(', ')}`);
       setConfirmSend(false);
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  const setAuto = useMutation({
+    mutationFn: (body: { autoNextInvoice?: boolean; autoEmail?: boolean }) => invoiceApi.setAuto(id!, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['invoice', id] });
+      toast.success('Saved');
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
@@ -243,6 +284,37 @@ export default function InvoiceDetailPage() {
           />
           <Detail label="Reference" value={invoice.reference} />
         </div>
+
+        {/* Per-invoice automation — a Manual Invoice never raises a next one. */}
+        {!invoice.isManual && (
+          <div style={{ borderTop: '1px solid rgba(var(--w),.06)', padding: '16px 22px' }}>
+            <div className="eyebrow" style={{ marginBottom: 10 }}>
+              Next invoice
+            </div>
+            <div style={{ display: 'grid', gap: 12 }}>
+              <AutoSwitch
+                label="Generate the next invoice automatically"
+                description="When this is the customer's latest invoice and its next billing date arrives."
+                checked={invoice.autoNextInvoice ?? true}
+                disabled={!canEdit || setAuto.isPending}
+                onChange={(v) => setAuto.mutate({ autoNextInvoice: v })}
+              />
+              <AutoSwitch
+                label="Email it to the customer automatically"
+                description="Off: the next invoice is generated but you send it yourself."
+                checked={invoice.autoEmail ?? true}
+                disabled={!canEdit || setAuto.isPending}
+                onChange={(v) => setAuto.mutate({ autoEmail: v })}
+              />
+            </div>
+            {!invoice.customer?.autoInvoiceEnabled && (
+              <p className="muted" style={{ fontSize: 12.5, margin: '10px 0 0' }}>
+                Auto invoice is <b>off</b> for this customer, so nothing is generated or emailed automatically
+                whatever these say — turn it on from the customer's Invoices tab.
+              </p>
+            )}
+          </div>
+        )}
 
         {!!invoice.payments?.length && (
           <div style={{ borderTop: '1px solid rgba(var(--w),.06)' }}>

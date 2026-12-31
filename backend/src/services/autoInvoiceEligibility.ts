@@ -1,29 +1,37 @@
 import { CustomerAccountStatus } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { dormancyCutoff, effectiveAccountStatus } from '../utils/accountStatus.js';
-import { env } from '../config/env.js';
-import { logger } from '../config/logger.js';
 
 /**
- * The date automatic invoicing resumes from, or null when it must not run:
- * switched off (AUTO_INVOICING_ENABLED), or switched on without a valid
- * AUTO_INVOICING_START_DATE. Billing periods that start before this date are
- * passed unbilled, so turning it back on never catches up missed months.
- * Returned as a local midnight, like every billing date.
+ * The date a customer's automatic invoicing may bill from, or null when it must
+ * not run for them: their "Auto invoice" switch is off, or on without a start
+ * date. Automatic invoicing is per customer and OFF by default — admins raise
+ * and send invoices by hand until they switch a customer on.
  */
-export function autoInvoicingStartDate(): Date | null {
-  if (!env.AUTO_INVOICING_ENABLED) return null;
-  const raw = env.AUTO_INVOICING_START_DATE;
-  const m = raw ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw) : null;
-  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-  if (!d || d.getMonth() !== Number(m![2]) - 1 || d.getDate() !== Number(m![3])) {
-    logger.error(
-      { AUTO_INVOICING_START_DATE: raw ?? null },
-      'Automatic invoicing is on but AUTO_INVOICING_START_DATE is missing or invalid — no invoices raised'
-    );
-    return null;
-  }
+export function customerAutoInvoiceFrom(c: {
+  autoInvoiceEnabled: boolean;
+  autoInvoiceStartDate: Date | null;
+}): Date | null {
+  if (!c.autoInvoiceEnabled || !c.autoInvoiceStartDate) return null;
+  const d = new Date(c.autoInvoiceStartDate);
+  d.setHours(0, 0, 0, 0);
   return d;
+}
+
+/**
+ * The per-invoice switches on the customer's latest regular (non-manual,
+ * non-cancelled) invoice: whether the next invoice is raised automatically, and
+ * whether it is emailed. With no such invoice, both default to on.
+ */
+export async function latestInvoiceSwitches(
+  customerId: string
+): Promise<{ autoNextInvoice: boolean; autoEmail: boolean }> {
+  const latest = await prisma.invoice.findFirst({
+    where: { customerId, isManual: false, status: { not: 'CANCELLED' } },
+    orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
+    select: { autoNextInvoice: true, autoEmail: true },
+  });
+  return { autoNextInvoice: latest?.autoNextInvoice ?? true, autoEmail: latest?.autoEmail ?? true };
 }
 
 /**

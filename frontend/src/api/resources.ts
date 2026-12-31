@@ -235,6 +235,18 @@ export const invoiceApi = {
     (await api.post<ApiEnvelope<{ recipients: string[] }>>(`/invoices/${id}/send`)).data.data,
   remove: async (id: string) =>
     (await api.delete<ApiEnvelope<{ id: string }>>(`/invoices/${id}`)).data.data,
+  /** Per-invoice switches: next invoice automatic / emailed. */
+  setAuto: async (id: string, body: { autoNextInvoice?: boolean; autoEmail?: boolean }) =>
+    (await api.put<ApiEnvelope<Pick<Invoice, 'id' | 'autoNextInvoice' | 'autoEmail'>>>(`/invoices/${id}/auto`, body))
+      .data.data,
+  /** A customer's "Auto invoice" switch. startDate (YYYY-MM-DD) is required to turn it on. */
+  setCustomerAuto: async (clientId: string, body: { enabled: boolean; startDate?: string }) =>
+    (
+      await api.put<ApiEnvelope<{ autoInvoiceEnabled: boolean; autoInvoiceStartDate: string | null }>>(
+        `/invoices/auto/customer/${clientId}`,
+        body
+      )
+    ).data.data,
 };
 
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';

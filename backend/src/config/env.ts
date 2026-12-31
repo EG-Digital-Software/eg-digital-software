@@ -100,24 +100,6 @@ const schema = z.object({
     .default('true')
     .transform((v) => v.toLowerCase() !== 'false' && v !== '0'),
 
-  // Automatic invoicing (advance billing on the 1st, invoice rollover, and the
-  // instant first invoice when products are assigned). OFF by default: admins
-  // raise and send every invoice manually. While off nothing is generated or
-  // emailed and no billing cursor is touched.
-  AUTO_INVOICING_ENABLED: z
-    .string()
-    .default('false')
-    .transform((v) => v.toLowerCase() === 'true' || v === '1'),
-  // Required to turn automatic invoicing back on (YYYY-MM-DD, ideally a 1st).
-  // Billing periods that start before this date are passed unbilled — nothing
-  // missed while it was off is caught up. Enabled without a valid date, the
-  // jobs bill nothing (fail safe).
-  AUTO_INVOICING_START_DATE: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'AUTO_INVOICING_START_DATE must be YYYY-MM-DD')
-    .optional()
-    .or(z.literal('').transform(() => undefined)),
-
   // ── Geocoding (address auto-fill) ──────────────────────
   // z.coerce.boolean() would read the string "false" as true — parse explicitly.
   GEOCODING_ENABLED: z
